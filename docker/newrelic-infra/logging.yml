@@ -1,0 +1,20 @@
+# New Relic Infrastructure Agent - ログ転送設定
+# Nginxアクセスログ・エラーログとLaravelログをNew Relic Logsへ転送する
+logs:
+  - name: nginx-access
+    file: /var/log/nginx/access.log
+    attributes:
+      logtype: nginx_access
+      app: nr-awesome-groupware
+
+  - name: nginx-error
+    file: /var/log/nginx/error.log
+    attributes:
+      logtype: nginx_error
+      app: nr-awesome-groupware
+
+  - name: laravel-app
+    file: /var/www/html/storage/logs/laravel.log
+    attributes:
+      logtype: laravel
+      app: nr-awesome-groupware
