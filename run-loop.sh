@@ -8,9 +8,9 @@ set -euo pipefail
 INTERVAL_SEC=$(( ${INTERVAL_MINUTES:-60} * 60 ))
 
 TARGETS=(
-    "http://awesome-groupware:8080"
-    "http://awesome-groupware-ext-lv1:8080"
-    "http://awesome-groupware-ext-lv2:8080"
+    "http://awesome-groupware"
+    "http://awesome-groupware-ext-lv1"
+    "http://awesome-groupware-ext-lv2"
 )
 
 run_attack() {

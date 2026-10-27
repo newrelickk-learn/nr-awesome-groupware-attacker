@@ -44,13 +44,13 @@ services:
       dockerfile: nr-awesome-groupware/Dockerfile
       target: app-base
     ports:
-      - "8080:8080"
+      - "8080:80"
     environment:
       APP_NAME: NrAwesomeGroupware
       APP_ENV: production
       APP_KEY: ${APP_KEY}
       APP_DEBUG: "false"
-      APP_URL: http://awesome-groupware:8080
+      APP_URL: http://awesome-groupware
       DB_CONNECTION: mysql
       DB_HOST: db-base
       DB_PORT: "3306"
@@ -76,13 +76,13 @@ services:
       dockerfile: nr-awesome-groupware/Dockerfile
       target: app-ext-lv1
     ports:
-      - "8081:8080"
+      - "8081:80"
     environment:
       APP_NAME: NrAwesomeGroupware
       APP_ENV: production
       APP_KEY: ${APP_KEY}
       APP_DEBUG: "false"
-      APP_URL: http://awesome-groupware-ext-lv1:8080
+      APP_URL: http://awesome-groupware-ext-lv1
       DB_CONNECTION: mysql
       DB_HOST: db-ext-lv1
       DB_PORT: "3306"
@@ -109,13 +109,13 @@ services:
       dockerfile: nr-awesome-groupware/Dockerfile
       target: app-ext-lv2
     ports:
-      - "8082:8080"
+      - "8082:80"
     environment:
       APP_NAME: NrAwesomeGroupware
       APP_ENV: production
       APP_KEY: ${APP_KEY}
       APP_DEBUG: "false"
-      APP_URL: http://awesome-groupware-ext-lv2:8080
+      APP_URL: http://awesome-groupware-ext-lv2
       DB_CONNECTION: mysql
       DB_HOST: db-ext-lv2
       DB_PORT: "3306"
@@ -195,7 +195,7 @@ services:
     build:
       context: ${NR_WORK_DIR:-/opt/nr-work}/nr-awesome-groupware/scenario-tests
     environment:
-      BASE_URL: http://awesome-groupware:8080
+      BASE_URL: http://awesome-groupware
       INTERVAL_MINUTES: "60"
     volumes:
       - scenario_results:/results
@@ -208,7 +208,7 @@ services:
     build:
       context: ${NR_WORK_DIR:-/opt/nr-work}/nr-awesome-groupware/scenario-tests
     environment:
-      BASE_URL: http://awesome-groupware-ext-lv1:8080
+      BASE_URL: http://awesome-groupware-ext-lv1
       INTERVAL_MINUTES: "60"
     volumes:
       - scenario_results:/results
@@ -221,7 +221,7 @@ services:
     build:
       context: ${NR_WORK_DIR:-/opt/nr-work}/nr-awesome-groupware/scenario-tests
     environment:
-      BASE_URL: http://awesome-groupware-ext-lv2:8080
+      BASE_URL: http://awesome-groupware-ext-lv2
       INTERVAL_MINUTES: "60"
     volumes:
       - scenario_results:/results
