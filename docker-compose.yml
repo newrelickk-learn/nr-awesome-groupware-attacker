@@ -1,0 +1,196 @@
+services:
+  # ---- データベース (3サービス分) ----
+  db-base:
+    container_name: nr-awesome-groupware-db-base
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS}
+      MYSQL_DATABASE: groupware
+      MYSQL_USER: ${DB_USERNAME}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - db_base_data:/var/lib/mysql
+    restart: unless-stopped
+
+  db-ext-lv1:
+    container_name: nr-awesome-groupware-db-ext-lv1
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS}
+      MYSQL_DATABASE: groupware_ext_lv1
+      MYSQL_USER: ${DB_USERNAME}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - db_lv1_data:/var/lib/mysql
+    restart: unless-stopped
+
+  db-ext-lv2:
+    container_name: nr-awesome-groupware-db-ext-lv2
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS}
+      MYSQL_DATABASE: groupware_ext_lv2
+      MYSQL_USER: ${DB_USERNAME}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - db_lv2_data:/var/lib/mysql
+    restart: unless-stopped
+
+  # ---- awesome-groupware: NRエージェントのみ ----
+  awesome-groupware:
+    container_name: nr-awesome-groupware
+    build:
+      context: ${NR_WORK_DIR:-/opt/nr-work}
+      dockerfile: nr-awesome-groupware/Dockerfile
+      target: app-base
+    ports:
+      - "8080:8080"
+    environment:
+      APP_NAME: NrAwesomeGroupware
+      APP_ENV: production
+      APP_KEY: ${APP_KEY}
+      APP_DEBUG: "false"
+      APP_URL: http://localhost:8080
+      DB_CONNECTION: mysql
+      DB_HOST: db-base
+      DB_PORT: "3306"
+      DB_DATABASE: groupware
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      SESSION_DRIVER: database
+      QUEUE_CONNECTION: database
+      CACHE_STORE: database
+      NEW_RELIC_LICENSE_KEY: ${NEW_RELIC_LICENSE_KEY}
+      NEW_RELIC_ACCOUNT_ID: ${NEW_RELIC_ACCOUNT_ID}
+      NEW_RELIC_APP_NAME: nr-awesome-groupware
+      NEW_RELIC_COLLECTOR_HOST: collector.jp.nr-data.net
+    depends_on:
+      - db-base
+    restart: unless-stopped
+
+  # ---- awesome-groupware-ext-lv1: ext-lv1 (Transactionカスタム属性) ----
+  awesome-groupware-ext-lv1:
+    container_name: nr-awesome-groupware-ext-lv1
+    build:
+      context: ${NR_WORK_DIR:-/opt/nr-work}
+      dockerfile: nr-awesome-groupware/Dockerfile
+      target: app-ext-lv1
+    ports:
+      - "8081:8080"
+    environment:
+      APP_NAME: NrAwesomeGroupware
+      APP_ENV: production
+      APP_KEY: ${APP_KEY}
+      APP_DEBUG: "false"
+      APP_URL: http://localhost:8081
+      DB_CONNECTION: mysql
+      DB_HOST: db-ext-lv1
+      DB_PORT: "3306"
+      DB_DATABASE: groupware_ext_lv1
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      SESSION_DRIVER: database
+      QUEUE_CONNECTION: database
+      CACHE_STORE: database
+      NEW_RELIC_LICENSE_KEY: ${NEW_RELIC_LICENSE_KEY}
+      NEW_RELIC_ACCOUNT_ID: ${NEW_RELIC_ACCOUNT_ID}
+      NEW_RELIC_APP_NAME: nr-awesome-groupware-ext-lv1
+      NEW_RELIC_COLLECTOR_HOST: collector.jp.nr-data.net
+      NR_EXTENSION_PROVIDERS: "NrTransactionAttrs\\NrTransactionAttrsServiceProvider"
+    depends_on:
+      - db-ext-lv1
+    restart: unless-stopped
+
+  # ---- awesome-groupware-ext-lv2: ext-lv2 (カスタムイベント + lv1) ----
+  awesome-groupware-ext-lv2:
+    container_name: nr-awesome-groupware-ext-lv2
+    build:
+      context: ${NR_WORK_DIR:-/opt/nr-work}
+      dockerfile: nr-awesome-groupware/Dockerfile
+      target: app-ext-lv2
+    ports:
+      - "8082:8080"
+    environment:
+      APP_NAME: NrAwesomeGroupware
+      APP_ENV: production
+      APP_KEY: ${APP_KEY}
+      APP_DEBUG: "false"
+      APP_URL: http://localhost:8082
+      DB_CONNECTION: mysql
+      DB_HOST: db-ext-lv2
+      DB_PORT: "3306"
+      DB_DATABASE: groupware_ext_lv2
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      SESSION_DRIVER: database
+      QUEUE_CONNECTION: database
+      CACHE_STORE: database
+      NEW_RELIC_LICENSE_KEY: ${NEW_RELIC_LICENSE_KEY}
+      NEW_RELIC_ACCOUNT_ID: ${NEW_RELIC_ACCOUNT_ID}
+      NEW_RELIC_APP_NAME: nr-awesome-groupware-ext-lv2
+      NEW_RELIC_COLLECTOR_HOST: collector.jp.nr-data.net
+      NR_EXTENSION_PROVIDERS: "NrTransactionAttrs\\NrTransactionAttrsServiceProvider,NrSecurityEvents\\NrSecurityEventsServiceProvider"
+    depends_on:
+      - db-ext-lv2
+    restart: unless-stopped
+
+  # ---- scenario-tester: 3サービス全部に向けて並列実行 ----
+  scenario-tester:
+    container_name: nr-awesome-groupware-scenario-tester
+    build:
+      context: ${NR_WORK_DIR:-/opt/nr-work}/nr-awesome-groupware/scenario-tests
+    environment:
+      BASE_URL: http://awesome-groupware:8080
+      INTERVAL_MINUTES: "60"
+    volumes:
+      - scenario_results:/results
+    depends_on:
+      - awesome-groupware
+    restart: unless-stopped
+
+  scenario-tester-ext-lv1:
+    container_name: nr-awesome-groupware-scenario-tester-ext-lv1
+    build:
+      context: ${NR_WORK_DIR:-/opt/nr-work}/nr-awesome-groupware/scenario-tests
+    environment:
+      BASE_URL: http://awesome-groupware-ext-lv1:8080
+      INTERVAL_MINUTES: "60"
+    volumes:
+      - scenario_results:/results
+    depends_on:
+      - awesome-groupware-ext-lv1
+    restart: unless-stopped
+
+  scenario-tester-ext-lv2:
+    container_name: nr-awesome-groupware-scenario-tester-ext-lv2
+    build:
+      context: ${NR_WORK_DIR:-/opt/nr-work}/nr-awesome-groupware/scenario-tests
+    environment:
+      BASE_URL: http://awesome-groupware-ext-lv2:8080
+      INTERVAL_MINUTES: "60"
+    volumes:
+      - scenario_results:/results
+    depends_on:
+      - awesome-groupware-ext-lv2
+    restart: unless-stopped
+
+  # ---- attacker: 攻撃シナリオを定期実行（New Relic 検知確認用）----
+  attacker:
+    container_name: nr-awesome-groupware-attacker
+    build:
+      context: ${NR_WORK_DIR:-/opt/nr-work}/nr-awesome-groupware-attacker
+    environment:
+      ATTACKER_CREDS: "user1@example.com:password"
+      INTERVAL_MINUTES: "60"
+      DELAY: "1"
+    depends_on:
+      - awesome-groupware
+      - awesome-groupware-ext-lv1
+      - awesome-groupware-ext-lv2
+    restart: unless-stopped
+
+volumes:
+  db_base_data:
+  db_lv1_data:
+  db_lv2_data:
+  scenario_results:

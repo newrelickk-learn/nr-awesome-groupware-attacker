@@ -1,0 +1,17 @@
+{
+  "name": "nr-awesome-groupware-attacker-playwright",
+  "version": "1.0.0",
+  "scripts": {
+    "recon":    "playwright test tests/00_recon.spec.ts",
+    "enum":     "playwright test tests/01_enum_users.spec.ts",
+    "xss":      "playwright test tests/04_xss.spec.ts",
+    "csrf":     "playwright test tests/11_csrf.spec.ts",
+    "redirect": "playwright test tests/12_redirect.spec.ts",
+    "all":      "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "typescript": "^5.6.0",
+    "@types/node": "^22.0.0"
+  }
+}
