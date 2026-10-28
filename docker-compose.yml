@@ -10,6 +10,8 @@ services:
       MYSQL_PASSWORD: ${DB_PASSWORD}
     volumes:
       - db_base_data:/var/lib/mysql
+    networks:
+      - app-net
     restart: unless-stopped
 
   db-ext-lv1:
@@ -22,6 +24,8 @@ services:
       MYSQL_PASSWORD: ${DB_PASSWORD}
     volumes:
       - db_lv1_data:/var/lib/mysql
+    networks:
+      - app-net
     restart: unless-stopped
 
   db-ext-lv2:
@@ -34,6 +38,8 @@ services:
       MYSQL_PASSWORD: ${DB_PASSWORD}
     volumes:
       - db_lv2_data:/var/lib/mysql
+    networks:
+      - app-net
     restart: unless-stopped
 
   # ---- awesome-groupware: NRエージェントのみ ----
@@ -67,6 +73,8 @@ services:
       LOG_CHANNEL: stderr
     depends_on:
       - db-base
+    networks:
+      - app-net
     restart: unless-stopped
 
   # ---- awesome-groupware-ext-lv1: ext-lv1 (Transactionカスタム属性) ----
@@ -101,6 +109,8 @@ services:
       LOG_CHANNEL: stderr
     depends_on:
       - db-ext-lv1
+    networks:
+      - app-net
     restart: unless-stopped
 
   # ---- awesome-groupware-ext-lv2: ext-lv2 (カスタムイベント + lv1) ----
@@ -135,6 +145,8 @@ services:
       LOG_CHANNEL: stderr
     depends_on:
       - db-ext-lv2
+    networks:
+      - app-net
     restart: unless-stopped
 
   # ---- scenario-tester: 3サービス全部に向けて並列実行 ----
@@ -150,6 +162,8 @@ services:
       - scenario_results:/results
     depends_on:
       - awesome-groupware
+    networks:
+      - app-net
     restart: unless-stopped
 
   scenario-tester-ext-lv1:
@@ -164,6 +178,8 @@ services:
       - scenario_results:/results
     depends_on:
       - awesome-groupware-ext-lv1
+    networks:
+      - app-net
     restart: unless-stopped
 
   scenario-tester-ext-lv2:
@@ -178,6 +194,8 @@ services:
       - scenario_results:/results
     depends_on:
       - awesome-groupware-ext-lv2
+    networks:
+      - app-net
     restart: unless-stopped
 
   # ---- zap_reports: 名前付きボリュームは初回作成時 root 所有になるため、
@@ -188,6 +206,8 @@ services:
     command: ["sh", "-c", "mkdir -p /zap/wrk && chown -R 1000:1000 /zap/wrk"]
     volumes:
       - zap_reports:/zap/wrk
+    networks:
+      - app-net
 
   # ---- zap-scanner: ZAP Full Scan を3サービスに対して巡回実行（attackerのrun-loop.shと同じパターン）----
   zap-scanner:
@@ -210,6 +230,8 @@ services:
         condition: service_started
       zap-reports-init:
         condition: service_completed_successfully
+    networks:
+      - app-net
     restart: unless-stopped
 
   # ---- attacker: 攻撃シナリオを定期実行（New Relic 検知確認用）----
@@ -225,6 +247,8 @@ services:
       - awesome-groupware
       - awesome-groupware-ext-lv1
       - awesome-groupware-ext-lv2
+    networks:
+      - app-net
     restart: unless-stopped
 
 volumes:
@@ -233,3 +257,6 @@ volumes:
   db_lv2_data:
   scenario_results:
   zap_reports:
+
+networks:
+  app-net:

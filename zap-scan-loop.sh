@@ -18,6 +18,10 @@ run_scan() {
     safe_name="$(echo "$target_url" | sed 's|http://||; s|[^a-zA-Z0-9_-]|_|g')"
     report_path="/zap/wrk/report_${safe_name}_$(date +%Y%m%dT%H%M%S).html"
 
+    # 残留ZAPプロセスをクリーンアップしてからスキャン開始
+    pkill -f "zap.jar" 2>/dev/null || true
+    sleep 3
+
     echo "[$(date -Iseconds)] ZAP Full Scan 開始: $target_url"
     zap-full-scan.py \
         -t "$target_url" \
