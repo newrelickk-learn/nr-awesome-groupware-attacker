@@ -197,6 +197,7 @@ services:
     environment:
       BASE_URL: http://awesome-groupware
       INTERVAL_MINUTES: "60"
+      INITIAL_DELAY_SECONDS: "120"
     volumes:
       - scenario_results:/results
     depends_on:
@@ -210,6 +211,7 @@ services:
     environment:
       BASE_URL: http://awesome-groupware-ext-lv1
       INTERVAL_MINUTES: "60"
+      INITIAL_DELAY_SECONDS: "120"
     volumes:
       - scenario_results:/results
     depends_on:
@@ -223,6 +225,7 @@ services:
     environment:
       BASE_URL: http://awesome-groupware-ext-lv2
       INTERVAL_MINUTES: "60"
+      INITIAL_DELAY_SECONDS: "120"
     volumes:
       - scenario_results:/results
     depends_on:
