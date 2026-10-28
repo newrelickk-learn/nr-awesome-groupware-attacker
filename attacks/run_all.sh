@@ -29,8 +29,8 @@ run_pw() {
     local spec="$1" name="$2"
     echo ""
     echo "---- [playwright] $name ----"
-    cd "$PW_DIR" && BASE_URL="$BASE_URL" ATTACKER_CREDS="$ATTACKER_CREDS" \
-        npx playwright test "tests/$spec" --reporter=list 2>&1 || true
+    ( cd "$PW_DIR" && BASE_URL="$BASE_URL" ATTACKER_CREDS="$ATTACKER_CREDS" \
+        npx playwright test "tests/$spec" --reporter=list 2>&1 ) || true
 }
 
 # --- Playwright ---
