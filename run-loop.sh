@@ -1,11 +1,11 @@
 #!/bin/bash
 # 攻撃シナリオを3サービスに対して巡回実行する。
-# 1サービスあたり INTERVAL_MINUTES 分間隔（デフォルト60分）。
-# 3サービスで合計3時間サイクル。
+# 1サービスあたり INTERVAL_MINUTES 分間隔（デフォルト3分）。
+# 3サービスで合計9分サイクル。
 
 set -euo pipefail
 
-INTERVAL_SEC=$(( ${INTERVAL_MINUTES:-60} * 60 ))
+INTERVAL_SEC=$(( ${INTERVAL_MINUTES:-3} * 60 ))
 
 TARGETS=(
     "http://awesome-groupware"
