@@ -1,3 +1,9 @@
 /tmp/
 *.log
 playwright/node_modules/
+
+# Terraform
+nr/.terraform/
+nr/terraform.tfstate
+nr/terraform.tfstate.backup
+nr/.terraform.lock.hcl
