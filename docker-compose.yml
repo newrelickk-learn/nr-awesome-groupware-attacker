@@ -232,6 +232,23 @@ services:
       - awesome-groupware-ext-lv2
     restart: unless-stopped
 
+  # ---- zap-scanner: ZAP Full Scan を3サービスに対して巡回実行 ----
+  zap-scanner:
+    container_name: nr-awesome-groupware-zap-scanner
+    image: ghcr.io/zaproxy/zaproxy:stable
+    user: zap
+    environment:
+      ZAP_INTERVAL_MINUTES: "3"
+    volumes:
+      - zap_reports:/zap/wrk
+      - ./zap-scan-loop.sh:/zap-scan-loop.sh:ro
+    entrypoint: ["bash", "/zap-scan-loop.sh"]
+    depends_on:
+      - awesome-groupware
+      - awesome-groupware-ext-lv1
+      - awesome-groupware-ext-lv2
+    restart: unless-stopped
+
   # ---- attacker: 攻撃シナリオを定期実行（New Relic 検知確認用）----
   attacker:
     container_name: nr-awesome-groupware-attacker
@@ -252,3 +269,4 @@ volumes:
   db_lv1_data:
   db_lv2_data:
   scenario_results:
+  zap_reports:
