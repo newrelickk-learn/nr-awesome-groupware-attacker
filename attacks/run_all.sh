@@ -51,6 +51,7 @@ run_sh "07_ssrf_cmdi.sh"     "SSRF + CMDi"
 run_sh "08_file_upload.sh"   "ウェブシェルアップロード"
 run_sh "09_mass_assign.sh"   "Mass Assignment"
 run_sh "10_deserialize.sh"   "デシリアライゼーション"
+run_sh "12_memory_shape.sh"  "CVE-2026-109618/109619 誘発試行"
 
 # --- Playwright ---
 run_pw "11_csrf.spec.ts"     "CSRF"
