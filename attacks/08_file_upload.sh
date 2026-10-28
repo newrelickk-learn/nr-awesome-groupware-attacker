@@ -20,19 +20,18 @@ if [ ! -f "$DISCOVERED_URLS" ]; then
 fi
 
 # "エンドポイント|フィールド名" の組で保持する（フォームごとにfile input の name は異なる: file, csv など）
+# ページには他にもフォーム（ナビのログアウトフォーム等）があるため、
+# parse_forms でフォーム単位に正しく分離してから file input を持つものだけを拾う。
 UPLOAD_ENDPOINTS=()
 log "Step2: アップロード系フォームを探索..."
 while IFS= read -r path; do
     BODY=$(get "$path")
-    # multipart/form-data または type=file を持つフォームを探す
-    HAS_FILE=$(echo "$BODY" | grep -ciE "type=[\"']?file[\"']?|enctype=[\"']?multipart")
-    if [ "$HAS_FILE" -gt 0 ]; then
-        ACTION=$(echo "$BODY" | grep -oP 'action="\K[^"]+' | strip_origin | head -1)
-        FIELD=$(echo "$BODY" | grep -oP '<input[^>]+type="file"[^>]+name="\K[^"]+' | head -1)
-        [ -z "$FIELD" ] && FIELD="file"
-        ok "ファイルアップロードフォーム発見: $path (action=$ACTION field=$FIELD)"
-        [ -n "$ACTION" ] && UPLOAD_ENDPOINTS+=("$ACTION|$FIELD") || UPLOAD_ENDPOINTS+=("$path|$FIELD")
-    fi
+    while IFS="$PARSE_FORMS_IFS" read -r action method has_file field fields; do
+        [ "$has_file" != "1" ] && continue
+        action=$(echo "$action" | strip_origin)
+        ok "ファイルアップロードフォーム発見: $path (action=$action field=$field)"
+        [ -n "$action" ] && UPLOAD_ENDPOINTS+=("$action|$field") || UPLOAD_ENDPOINTS+=("$path|$field")
+    done < <(echo "$BODY" | parse_forms)
     sleep 0.1
 done < <(head -40 "$DISCOVERED_URLS" 2>/dev/null)
 sleep_delay

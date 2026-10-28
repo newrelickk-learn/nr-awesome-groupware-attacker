@@ -42,6 +42,74 @@ strip_origin() {
     sed -E 's#^https?://[^/]+##'
 }
 
+# HTML本文(stdin)の <form> をそれぞれ正しくパースして1行1フォームで出力する。
+# 出力形式(0x1F区切り): action<0x1F>method<0x1F>has_file(0/1)<0x1F>file_field<0x1F>全フィールド名(カンマ区切り)
+# 呼び出し側は `IFS=$'\x1f' read -r ...` で読むこと（PARSE_FORMS_IFS変数を使ってもよい）。
+#
+# 区切り文字にタブや空白を使うと、bashの`read`はIFSに設定した文字が
+# 空白類（tab/space/newline）の場合、連続する区切りを1つに畳んでしまう
+# （IFS=$'\t'と明示していても関係ない）。file_fieldが空文字になるケースが
+# 頻出するため、空白扱いされない0x1F(Unit Separator)を区切りに使う。
+#
+# 1ページに複数の<form>がある（ナビのログアウトフォーム等）ため、
+# grep -oP 'action="\K...' を単純に head -1 すると関係ないフォームの
+# action を拾ってしまう。Pythonの html.parser でフォーム単位に正しく分離する。
+#
+# 注意: `python3 - <<EOF` はヒアドキュメントがスクリプト自身の標準入力になって
+# しまい、パイプで渡したHTML本文が読めなくなる（stdinの奪い合い）。
+# スクリプトは一時ファイルに書き出し、`python3 file.py` で実行して
+# 本物のstdin(パイプ入力)をスクリプト側に残す。
+PARSE_FORMS_IFS=$'\x1f'
+_PARSE_FORMS_PY="/tmp/.attacker_parse_forms.py"
+cat > "$_PARSE_FORMS_PY" <<'PYEOF'
+import sys
+from html.parser import HTMLParser
+
+class FormParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.forms = []
+        self.cur = None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == 'form':
+            self.cur = {
+                'action': a.get('action', ''),
+                'method': (a.get('method') or 'GET').upper(),
+                'file_field': '',
+                'fields': [],
+            }
+        elif self.cur is not None and tag in ('input', 'textarea', 'select'):
+            name = a.get('name')
+            if name:
+                self.cur['fields'].append(name)
+            if tag == 'input' and a.get('type') == 'file' and name:
+                self.cur['file_field'] = name
+
+    def handle_endtag(self, tag):
+        if tag == 'form' and self.cur is not None:
+            self.forms.append(self.cur)
+            self.cur = None
+
+p = FormParser()
+p.feed(sys.stdin.read())
+# フォーム途中でストリームが終わっても拾っておく
+if p.cur is not None:
+    p.forms.append(p.cur)
+
+SEP = '\x1f'
+for f in p.forms:
+    has_file = '1' if f['file_field'] else '0'
+    print(SEP.join([
+        f['action'], f['method'], has_file, f['file_field'], ','.join(f['fields'])
+    ]))
+PYEOF
+
+parse_forms() {
+    python3 "$_PARSE_FORMS_PY"
+}
+
 # ログイン後にサイト内リンクをクロールしてURLリストを構築する。
 # 結果は $DISCOVERED_URLS に保存される（重複排除済みパス一覧）。
 crawl_site() {
@@ -78,8 +146,9 @@ crawl_site() {
             [ "$seen" = "0" ] && queue+=("$link")
         done
 
-        # action からフォームエンドポイントを抽出（絶対URLはパスに正規化）
-        echo "$body" | grep -oP 'action="\K[^"]+' | strip_origin >> "$DISCOVERED_FORMS" 2>/dev/null || true
+        # action からフォームエンドポイントを抽出（フォーム単位でパース、絶対URLはパスに正規化）
+        # parse_forms の区切りは0x1F（タブ/空白はbashのreadで畳まれるため）。cut -f1はタブ前提なので使えない。
+        echo "$body" | parse_forms | cut -d "$PARSE_FORMS_IFS" -f1 | strip_origin >> "$DISCOVERED_FORMS" 2>/dev/null || true
 
         sleep 0.2
         # 深くなりすぎないよう上限

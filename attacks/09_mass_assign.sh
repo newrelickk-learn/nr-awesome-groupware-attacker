@@ -23,14 +23,22 @@ UPDATE_ENDPOINTS=()
 log "Step2: PUT/PATCH/POST フォームを探索..."
 while IFS= read -r path; do
     BODY=$(get "$path")
-    # フォームでmethod=POSTかつ_methodフィールドにPUT/PATCHがあるものを探す
-    HAS_PUT=$(echo "$BODY" | grep -ciE '_method.*PUT|_method.*PATCH|method.*put|method.*patch')
     HAS_EDIT=$(echo "$path" | grep -ciE 'edit|profile|settings|account|update')
-    if [ "$HAS_PUT" -gt 0 ] || [ "$HAS_EDIT" -gt 0 ]; then
-        ACTION=$(echo "$BODY" | grep -oP 'action="\K[^"]+' | strip_origin | head -1)
-        ok "更新フォーム発見: $path (action=$ACTION)"
-        [ -n "$ACTION" ] && UPDATE_ENDPOINTS+=("$ACTION") || UPDATE_ENDPOINTS+=("$path")
-    fi
+    # ページには他にもフォーム（ナビのログアウトフォーム等）があるため、
+    # parse_forms でフォーム単位に正しく分離してから _method=PUT/PATCH を
+    # 持つフォーム（Laravelのメソッド偽装）だけを拾う。
+    while IFS="$PARSE_FORMS_IFS" read -r action method has_file field fields; do
+        is_put=0
+        echo "$fields" | tr ',' '\n' | grep -qiE '^_method$' && \
+            echo "$BODY" | grep -qiE 'name="_method"[^>]+value="(PUT|PATCH)"' && is_put=1
+        # _tokenしか無いフォーム（ログアウトフォーム等）は除外する
+        field_count=$(echo "$fields" | tr ',' '\n' | grep -c .)
+        if [ "$is_put" -eq 1 ] || { [ "$HAS_EDIT" -gt 0 ] && [ "$field_count" -gt 1 ]; }; then
+            action=$(echo "$action" | strip_origin)
+            ok "更新フォーム発見: $path (action=$action)"
+            [ -n "$action" ] && UPDATE_ENDPOINTS+=("$action") || UPDATE_ENDPOINTS+=("$path")
+        fi
+    done < <(echo "$BODY" | parse_forms)
     sleep 0.1
 done < <(head -50 "$DISCOVERED_URLS" 2>/dev/null)
 sleep_delay

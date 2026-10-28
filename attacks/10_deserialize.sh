@@ -23,17 +23,20 @@ POST_ENDPOINTS=()
 log "Step2: POSTフォームとそのフィールドを収集..."
 while IFS= read -r path; do
     BODY=$(get "$path")
-    HAS_POST=$(echo "$BODY" | grep -ciE "<form[^>]+method=[\"']?post[\"']?")
-    if [ "$HAS_POST" -gt 0 ]; then
-        ACTION=$(echo "$BODY" | grep -oP "<form[^>]+method=[\"']?post[\"']?[^>]*>" | grep -oP 'action="\K[^"]+' | strip_origin | head -1)
-        FIELDS=$(echo "$BODY" | grep -oP '<(input|textarea)[^>]+name="\K[^"]+' | sort -u | tr '\n' ' ')
-        ok "POSTフォーム発見: $path → action=$ACTION fields=[$FIELDS]"
+    # ページには他にもフォーム（ナビのログアウトフォーム等）があるため、
+    # parse_forms でフォーム単位に正しく分離する（action・fieldsとも同じフォームのものを使う）。
+    while IFS="$PARSE_FORMS_IFS" read -r action method has_file file_field fields; do
+        [ "$method" != "POST" ] && continue
+        action=$(echo "$action" | strip_origin)
+        field_list=$(echo "$fields" | tr ',' '\n' | grep -v '^_token$' | grep -v '^_method$')
+        ok "POSTフォーム発見: $path → action=$action fields=[$(echo "$field_list" | tr '\n' ' ')]"
         # form_data / data / payload / content 系のフィールドがあるものを優先
-        if echo "$FIELDS" | grep -qiE "form_data|payload|data|content|body|value"; then
+        if echo "$field_list" | grep -qiE "form_data|payload|data|content|body|value"; then
             ok "  → シリアライズ候補フィールドあり"
-            [ -n "$ACTION" ] && POST_ENDPOINTS+=("$ACTION|$path") || POST_ENDPOINTS+=("$path|$path")
+            fields_csv=$(echo "$field_list" | tr '\n' ',' | sed 's/,$//')
+            [ -n "$action" ] && POST_ENDPOINTS+=("$action|$path|$fields_csv") || POST_ENDPOINTS+=("$path|$path|$fields_csv")
         fi
-    fi
+    done < <(echo "$BODY" | parse_forms)
     sleep 0.1
 done < <(head -50 "$DISCOVERED_URLS" 2>/dev/null)
 sleep_delay
@@ -63,14 +66,15 @@ PAYLOADS=(
 for entry in $(printf '%s\n' "${POST_ENDPOINTS[@]}" | sort -u | head -5); do
     POST_ACTION=$(echo "$entry" | cut -d'|' -f1)
     FORM_PAGE=$(echo "$entry" | cut -d'|' -f2)
+    FIELDS_CSV=$(echo "$entry" | cut -d'|' -f3)
     log "対象: $POST_ACTION (フォームページ: $FORM_PAGE)"
 
     BODY=$(get "$FORM_PAGE")
     CSRF=$(echo "$BODY" | grep -oP 'name="_token" value="\K[^"]+' | head -1)
     [ -z "$CSRF" ] && CSRF=$(get_csrf "/dashboard")
 
-    # フォームの全フィールド名を取得
-    ALL_FIELDS=$(echo "$BODY" | grep -oP '<(input|textarea|select)[^>]+name="\K[^"]+' | grep -v "_token" | sort -u)
+    # Step2でフォーム単位に確認済みのフィールド名をそのまま使う
+    ALL_FIELDS=$(echo "$FIELDS_CSV" | tr ',' '\n')
     ok "フィールド: $(echo "$ALL_FIELDS" | tr '\n' ' ')"
 
     # 通常のリクエストをまず送信（ベースライン）
