@@ -18,3 +18,22 @@ logs:
     attributes:
       logtype: laravel
       app: nr-awesome-groupware
+
+  # --- PHPメモリ破壊 / リクエスト間残留状態 検知ログ ---
+  - name: php-detect-app
+    file: /var/log/php-detect/app.jsonl
+    attributes:
+      logtype: php_vuln_detect_shape
+      app: nr-awesome-groupware
+
+  - name: php-detect-findings
+    file: /var/log/php-detect/findings.jsonl
+    attributes:
+      logtype: php_vuln_detect
+      app: nr-awesome-groupware
+
+  - name: php-detect-errors
+    file: /var/log/php-detect/php-errors.log
+    attributes:
+      logtype: php_vuln_detect_errors
+      app: nr-awesome-groupware

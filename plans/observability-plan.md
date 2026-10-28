@@ -1,0 +1,588 @@
+# セキュリティ観測 ダッシュボード & アラート 実装計画
+
+## 目的
+
+攻撃スクリプト（`attacks/`）が実行したとき、どの脆弱性が突かれたかをNew Relicで観測できるようにする。
+3サービス（base / ext-lv1 / ext-lv2）でデータの種類が異なるため、サービスごとに観測できる内容を分ける。
+
+---
+
+## 前提: サービス別データ仕様
+
+### appName
+
+| サービス | NEW_RELIC_APP_NAME |
+|---|---|
+| base | `nr-awesome-groupware` |
+| ext-lv1 | `nr-awesome-groupware-ext-lv1` |
+| ext-lv2 | `nr-awesome-groupware-ext-lv2` |
+
+### base（NRエージェントのみ）
+
+標準の `Transaction` / `TransactionError` のみ。カスタム属性なし。
+- `name`（正規化済みトランザクション名: `GET /users/{id}` 等）
+- `response.status`
+- `duration`
+- `request.uri` / `request.method`
+
+### ext-lv1（base + `NrTransactionAttrsMiddleware`）
+
+Transaction に以下のカスタム属性が追加される。
+
+| 属性名 | 値の例 |
+|---|---|
+| `user.id` | `3` / `'guest'`（未認証） |
+| `user.email` | `alice@example.com` / `'guest'` |
+| `http.method` | `GET` / `POST` |
+| `http.route` | `users/{user}` / `search/results` |
+| `http.path` | `users/3` |
+| `http.status` | `200` / `403` |
+
+### ext-lv2（lv1 + `NrSecurityEventsMiddleware` + `AppEvent`）
+
+lv1 の属性に加え、以下のカスタムイベントが送信される。
+
+#### `AppEvent`
+
+| 属性名 | 値の例 |
+|---|---|
+| `suspected_attack_type` | `sqli_success`, `idor`, `ssrf`, `mass_assignment`, `honeytoken_triggered` 等 |
+| `suspected_severity` | `low` / `medium` / `high` |
+| `suspected_mitre_tactic` | `TA0009 Collection`, `TA0004 Privilege Escalation` 等 |
+| `suspected_mitre_technique` | `T1190 Exploit Public-Facing Application` 等 |
+| `suspected_owasp_category` | `A01 Broken Access Control`, `A03 Injection` 等 |
+| イベント固有属性 | `ip`, `user_agent`, `uri`, `target_user_id`, `token` 等 |
+
+Transaction にも `security.suspected_*` プレフィックスで同時付与される（APMトレースと紐付け可能）。
+
+#### `SecuritySuspiciousRequest`（Middlewareによる自動検知）
+
+| 属性名 | 値の例 |
+|---|---|
+| `threat.type` | `SQLi` / `XSS` / `PathTraversal` |
+| `threat.param` | `q` / `path` |
+| `threat.value` | `' OR '1'='1` |
+| `client.ip` | `172.17.0.5` |
+| `user.id` / `user.email` | lv1と同じ |
+| `http.method` / `http.path` / `http.route` / `http.status` | lv1と同じ |
+
+#### `AbnormalPostShape`（CVE-2026-109618/109619 誘発試行）
+
+| 属性名 | 値の例 |
+|---|---|
+| `signals` | `param_count_exceeded,nest_depth_exceeded` |
+| `param_count` | `502` |
+| `max_name_len` | `300` |
+| `max_nest_depth` | `12` |
+| `has_upload_progress` | `true` |
+| `content_length` / `content_type` | 生値 |
+
+---
+
+## 作成ファイル
+
+```
+nr-awesome-groupware-attacker/
+  nr/
+    main.tf               # provider設定（newrelic provider）
+    variables.tf          # account_id, region, api_key
+    dashboard_base.tf     # base用ダッシュボード（newrelic_one_dashboard_raw）
+    dashboard_lv1.tf      # lv1用ダッシュボード（newrelic_one_dashboard_raw）
+    dashboard_lv2.tf      # lv2用ダッシュボード（newrelic_one_dashboard_raw）
+    alerts.tf             # newrelic_alert_policy + newrelic_nrql_alert_condition × 8
+    README.md             # セットアップ手順
+```
+
+---
+
+## OWASP Top 10 / MITRE ATT&CK カバレッジ
+
+各ダッシュボード・ページで何をカバーできるかを整理する。
+サービスによって観測できる深さが異なる点に注意。
+
+### OWASP Top 10 カバレッジ
+
+| OWASP カテゴリ | 仕込み脆弱性 | base | lv1 | lv2 | 備考 |
+|---|---|:---:|:---:|:---:|---|
+| A01 Broken Access Control | IDOR（日報）、Mass Assignment、認証なし `/users` | △ | ○ | ◎ | baseはエンドポイント集中のみ。lv2は `AppEvent` で直接検知 |
+| A02 Cryptographic Failures | — | — | — | — | 本アプリでは仕込みなし。未カバー |
+| A03 Injection（SQLi） | `SearchService` の文字列結合クエリ | △ | ○ | ◎ | baseはスロークエリ・エラー増加のみ。lv2は `sqli_success` AppEvent |
+| A03 Injection（XSS） | 掲示板投稿の格納型XSS | — | — | ◎ | lv2の `SecuritySuspiciousRequest(threat.type=XSS)` のみ。格納後の発火はサーバー側では検知不可 |
+| A04 Insecure Design | ファイルアップロード（拡張子チェックなし） | △ | ○ | ◎ | lv2は `unrestricted_file_upload` AppEvent |
+| A05 Security Misconfiguration | `/status` 情報露出、`APP_DEBUG=true` | △ | ○ | ◎ | lv2は `sensitive_info_exposure` AppEvent |
+| A06 Vulnerable and Outdated Components | — | — | — | — | 本アプリでは仕込みなし。未カバー |
+| A07 Identification and Authentication Failures | ブルートフォース（レート制限なし）、ハニートークン | △ | ○ | ◎ | baseはログインPOST件数のみ。lv2は `honeytoken_triggered` AppEvent |
+| A08 Software and Data Integrity Failures | デシリアライゼーション（`LogCleaner.__destruct`） | △ | ○ | ◎ | lv2は `insecure_deserialization` AppEvent |
+| A09 Security Logging and Monitoring Failures | — | — | — | — | このダッシュボード自体が対策。ログ転送・アラートで対応 |
+| A10 SSRF | Webhook URL検証なし | △ | ○ | ◎ | lv2は `ssrf` AppEvent |
+
+凡例: ◎=イベント単位で直接検知 / ○=エンドポイント・ユーザー単位で検知 / △=エラー数・トラフィック量の変化から推測 / —=未カバー
+
+### MITRE ATT&CK カバレッジ
+
+AppEvent の `suspected_mitre_tactic` / `suspected_mitre_technique` に基づく。lv2のみ直接マッピング可能。
+
+| タクティクス | テクニック | 対応する攻撃 | lv2 AppEvent type |
+|---|---|---|---|
+| TA0007 Discovery | T1592 Gather Victim Host Information | `/status` 情報露出 | `sensitive_info_exposure` |
+| TA0007 Discovery | T1083 File and Directory Discovery | パストラバーサル/LFI | `path_traversal` |
+| TA0009 Collection | T1589 Gather Victim Identity Information | ユーザー列挙、ハニートークン | `user_enumeration`, `honeytoken_triggered` |
+| TA0009 Collection | T1530 Data from Cloud Storage | IDOR（他ユーザーデータ取得） | `idor` |
+| TA0009 Collection | T1190 Exploit Public-Facing Application | SQLi（データ窃取） | `sqli_success` |
+| TA0006 Credential Access | T1110 Brute Force | ブルートフォース | `bruteforce_attempt`（lv2のみ） |
+| TA0001 Initial Access | T1059.007 JavaScript | XSS | `xss_reflected_success`, `xss_stored_rendered` |
+| TA0001 Initial Access | T1078 Valid Accounts | ハニートークン（認証情報取得） | `honeytoken_triggered` |
+| TA0010 Exfiltration | T1567 Exfiltration Over Web Service | SSRF（内部情報窃取） | `ssrf` |
+| TA0004 Privilege Escalation | T1548 Abuse Elevation Control Mechanism | Mass Assignment（`is_admin`昇格） | `mass_assignment` |
+| TA0003 Persistence | T1505.003 Web Shell | ファイルアップロード（Webシェル） | `unrestricted_file_upload` |
+| TA0003 Persistence | T1190 Exploit Public-Facing Application | デシリアライゼーション（RCE/ファイル書き込み） | `insecure_deserialization` |
+
+**カバーできていないMITREタクティクス（本アプリの仕込み範囲外）:**
+- TA0002 Execution（コマンド実行の成功確認はサーバー側で未計装）
+- TA0005 Defense Evasion
+- TA0008 Lateral Movement
+- TA0011 Command and Control
+
+---
+
+## ダッシュボード設計
+
+ダッシュボードはサービスごとに3つ作成する。
+各サービスで利用できるデータが異なるため、ダッシュボードを分けることで「このダッシュボードに来たらこのデータで全部読める」という状態にする。
+ページ分けは「何を観測するか（観測の粒度・フェーズ）」で行い、データソースの混在は避ける。
+
+各ページの先頭には **Markdownウィジェット** を置き、ページの目的・観測できる脆弱性・OWASPカテゴリ・MITREタクティクスを記載する。
+New Relicの `MARKDOWN` ウィジェットタイプを使用（NRQLなし、`text` フィールドにMarkdown文字列を記述）。
+
+---
+
+### ダッシュボード 1: base（`nr-awesome-groupware`）
+
+NRエージェントが自動収集する標準イベントのみ。カスタム属性なし。
+攻撃の「量的な異常」と「エラーの集中」を見る。
+
+#### Page 1-1: トラフィック異常
+
+**先頭Markdownウィジェット（text）:**
+```
+## トラフィック異常 — base（NRエージェント標準データのみ）
+
+**何が見えるか**
+NRエージェントが自動収集する `Transaction` / `TransactionError` のみを使用。カスタム計装不要。
+攻撃によるリクエスト増加・エラーレート急上昇・レスポンスタイム劣化を時系列で把握する。
+
+**観測できる攻撃・脆弱性**
+- 全攻撃フェーズの量的な異常（偵察の大量リクエスト、SQLiによるスロークエリ等）
+- ステータスコード分布から偵察（403/404多発）・SQLi/デシリアライゼーション（500多発）を推測
+
+**OWASP Top 10との対応**
+- A03 Injection（SQLi）: レスポンスタイム増加・500エラー増加から兆候を検知
+- A07 Authentication Failures: ログイン失敗率の増加から検知
+
+**限界**
+送信元IP・ユーザーIDは取得できない。「何が起きているか」は推測レベル。詳細はlv1/lv2ダッシュボードで確認する。
+```
+
+攻撃による全体的なリクエスト増加・エラー増加を時系列で把握する。
+
+| ウィジェット | NRQL | 目的 |
+|---|---|---|
+| 4xx/5xxエラーレート（時系列） | `FROM Transaction SELECT percentage(count(*), WHERE response.status >= 400) WHERE appName = 'nr-awesome-groupware' TIMESERIES 1 minute` | 攻撃によるエラースパイク |
+| レスポンスタイム（時系列） | `FROM Transaction SELECT average(duration) WHERE appName = 'nr-awesome-groupware' TIMESERIES 1 minute` | SQLiによるスロークエリ・負荷の増大 |
+| リクエスト総数（時系列） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' TIMESERIES 1 minute` | 攻撃スクリプト実行タイミングの把握 |
+| ステータスコード分布 | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' FACET response.status` | 403/404 集中（偵察）・500集中（SQLi/デシリアライゼーション）の把握 |
+
+#### Page 1-2: 偵察・ブルートフォース
+
+**先頭Markdownウィジェット（text）:**
+```
+## 偵察・ブルートフォース — base
+
+**何が見えるか**
+パス総当たり（`00_recon.sh`）とログイン連射（`02_bruteforce.sh`）の痕跡。
+baseでは送信元IPが取れないため「エンドポイントへの集中」で検知する。
+
+**観測できる攻撃・脆弱性**
+- 偵察: 403/404 が多発するエンドポイント（存在するが認証が必要なパスの列挙）
+- 情報露出: `/status` への不審アクセス（A05 Security Misconfiguration）
+- ブルートフォース: `/login` POST の急増（A07 Identification and Authentication Failures）
+
+**OWASP Top 10との対応**
+- A05 Security Misconfiguration（情報露出）
+- A07 Identification and Authentication Failures（ブルートフォース）
+
+**MITRE ATT&CK**
+- TA0007 Discovery / T1592 Gather Victim Host Information（/status偵察）
+- TA0006 Credential Access / T1110 Brute Force（ログイン連射）
+```
+
+パス総当たり（`00_recon.sh`）とログイン連射（`02_bruteforce.sh`）の痕跡を見る。
+baseでは送信元IPが取れないため「エンドポイントへの集中」で検知する。
+
+| ウィジェット | NRQL | 目的 |
+|---|---|---|
+| 403/404 多発エンドポイント TOP20 | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND response.status IN (403, 404) FACET name LIMIT 20` | 偵察フェーズのパス総当たり痕跡 |
+| ログイン POST 件数（時系列） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE '%login%' AND request.method = 'POST' TIMESERIES 1 minute` | ブルートフォースの波形 |
+| ログイン失敗（4xx）件数（時系列） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE '%login%' AND response.status >= 400 TIMESERIES 1 minute` | 認証失敗の集中 |
+| /status アクセス件数 | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE '%status%'` | 情報露出エンドポイントへのアクセス（`00_recon.sh` Phase 0-4） |
+
+#### Page 1-3: 脆弱性攻撃の痕跡
+
+**先頭Markdownウィジェット（text）:**
+```
+## 脆弱性攻撃の痕跡 — base
+
+**何が見えるか**
+各攻撃スクリプトが特定エンドポイントに集中することで生じるトラフィック・エラーの変化。
+ペイロード内容は見えないが、「どこに・何回・どんなエラーで」から攻撃種別を推測できる。
+
+**観測できる攻撃・脆弱性**
+- SQLi: `/search/results` への集中 + レスポンスタイム増加・500エラー（A03 Injection）
+- LFI/パストラバーサル: `/files/preview` への集中 + 500エラー（A01 Broken Access Control）
+- Mass Assignment: PUT/PATCH リクエストの急増（A01 Broken Access Control）
+- デシリアライゼーション: `/workflow/applications` POST の集中（A08 Software and Data Integrity Failures）
+
+**OWASP Top 10との対応**
+- A01 Broken Access Control（LFI、Mass Assignment）
+- A03 Injection（SQLi）
+- A08 Software and Data Integrity Failures（デシリアライゼーション）
+
+**MITRE ATT&CK**
+- TA0009 Collection / T1190 Exploit Public-Facing Application（SQLi）
+- TA0007 Discovery / T1083 File and Directory Discovery（LFI）
+- TA0004 Privilege Escalation / T1548（Mass Assignment）
+- TA0003 Persistence / T1190（デシリアライゼーション）
+
+**限界**
+どのペイロードが送られたか、攻撃が成功したかは判断できない。成否の判断はlv2ダッシュボードで行う。
+```
+
+各攻撃が引き起こすエラー・特定エンドポイントへの集中を見る。
+baseではペイロード内容は見えないが、「どこに集中したか」で攻撃種別を推測できる。
+
+| ウィジェット | NRQL | 目的 |
+|---|---|---|
+| エラー発生トランザクション TOP20 | `FROM TransactionError SELECT count(*) WHERE appName = 'nr-awesome-groupware' FACET transactionName LIMIT 20` | 攻撃が引き起こした例外の集計 |
+| /search/results アクセス（時系列） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE '%search%' TIMESERIES 1 minute` | SQLi試行頻度（`03_sqli.sh`） |
+| /files/preview アクセス | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE '%files/preview%' FACET response.status` | LFI試行（`06_lfi.sh`）。500はサーバーエラー誘発 |
+| PUT/PATCH リクエスト（時系列） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND request.method IN ('PUT', 'PATCH') TIMESERIES 1 minute` | Mass Assignment試行（`09_mass_assign.sh`） |
+| /workflow/applications POST | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE '%workflow/applications%' AND request.method = 'POST' TIMESERIES 1 minute` | デシリアライゼーション試行（`10_deserialize.sh`） |
+
+---
+
+### ダッシュボード 2: lv1（`nr-awesome-groupware-ext-lv1`）
+
+`NrTransactionAttrsMiddleware` のカスタム属性（`user.id`, `http.route`, `http.status` 等）が使える。
+baseでは見えなかった「誰が・認証済みか否か・どのルートを」が分かるようになる。
+
+#### Page 2-1: 認証状態別トラフィック
+
+**先頭Markdownウィジェット（text）:**
+```
+## 認証状態別トラフィック — lv1（Transactionカスタム属性）
+
+**何が見えるか**
+`NrTransactionAttrsMiddleware` が付与する `user.id` / `http.route` / `http.status` 等のカスタム属性を活用。
+`user.id = 'guest'` で未認証アクセスを切り出せるため、攻撃の認証前フェーズを可視化できる。
+
+**観測できる攻撃・脆弱性**
+- 未認証での大量POSTリクエスト（ブルートフォース・SSRF等）
+- 認証なしで到達できるエンドポイントへのアクセス（A05 Security Misconfiguration、A07 Authentication Failures）
+
+**OWASP Top 10との対応**
+- A05 Security Misconfiguration（認証不要エンドポイントの露出）
+- A07 Identification and Authentication Failures（未認証POSTの集中）
+
+**baseとの違い**
+`user.id` と `http.route` が使えるため、「誰が・どのルートを叩いたか」の帰属が可能になる。
+```
+
+`user.id = 'guest'` で未認証アクセスを切り出せる。攻撃の多くは未認証フェーズから始まる。
+
+| ウィジェット | NRQL | 目的 |
+|---|---|---|
+| 未認証 vs 認証済みリクエスト比率（時系列） | `FROM Transaction SELECT percentage(count(*), WHERE user.id = 'guest') WHERE appName = 'nr-awesome-groupware-ext-lv1' TIMESERIES 1 minute` | 未認証アクセスの割合急増を検知 |
+| 未認証 POST リクエスト（ルート別） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv1' AND http.method = 'POST' AND user.id = 'guest' FACET http.route TIMESERIES 1 minute` | 未認証でのブルートフォース・SSRF等 |
+| 4xx/5xx エラーレート（時系列） | `FROM Transaction SELECT percentage(count(*), WHERE http.status >= 400) WHERE appName = 'nr-awesome-groupware-ext-lv1' TIMESERIES 1 minute` | lv1属性でのエラーレート（http.statusで集計） |
+| ステータス別リクエスト数 | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv1' FACET http.status` | ステータスコード分布 |
+
+#### Page 2-2: 偵察・ユーザー列挙
+
+**先頭Markdownウィジェット（text）:**
+```
+## 偵察・ユーザー列挙 — lv1
+
+**何が見えるか**
+`http.route` の正規化（`users/{user}` 等）と `user.id` の組み合わせで、
+ユーザー列挙攻撃（`01_enum_users.sh`）とブルートフォース（`02_bruteforce.sh`）を詳細に観測できる。
+
+**観測できる攻撃・脆弱性**
+- ユーザー列挙: `/users/{user}` への連番スキャン（A01 Broken Access Control — 認証なし公開エンドポイント）
+- ブルートフォース: ログインPOSTの連射・失敗率（A07 Identification and Authentication Failures）
+
+**OWASP Top 10との対応**
+- A01 Broken Access Control（認証なし `/users/{id}` の公開）
+- A07 Identification and Authentication Failures（レート制限なしブルートフォース）
+
+**MITRE ATT&CK**
+- TA0009 Collection / T1589 Gather Victim Identity Information（ユーザー列挙）
+- TA0006 Credential Access / T1110 Brute Force（ブルートフォース）
+
+**baseとの違い**
+`user.id = 'guest'` でフィルタすることで「未認証の列挙」と「認証済みの列挙」を分けて見られる。
+```
+
+`http.route` で正規化されたルートへのアクセス集中を検知。
+
+| ウィジェット | NRQL | 目的 |
+|---|---|---|
+| /users/{user} アクセス件数（時系列） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv1' AND http.route = 'users/{user}' TIMESERIES 1 minute` | ユーザー列挙（`01_enum_users.sh`）の波形 |
+| /users/{user} アクセスのユーザー別内訳 | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv1' AND http.route = 'users/{user}' FACET user.id` | 認証済み vs 未認証での列挙 |
+| ログイン POST 件数（時系列） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv1' AND http.route LIKE '%login%' AND http.method = 'POST' FACET user.id TIMESERIES 1 minute` | ブルートフォースの試行ユーザー別件数 |
+| ログイン失敗率（時系列） | `FROM Transaction SELECT percentage(count(*), WHERE http.status >= 400) WHERE appName = 'nr-awesome-groupware-ext-lv1' AND http.route LIKE '%login%' AND http.method = 'POST' TIMESERIES 1 minute` | 連続失敗の波形 |
+
+#### Page 2-3: 脆弱性攻撃（ルート・ユーザー別）
+
+**先頭Markdownウィジェット（text）:**
+```
+## 脆弱性攻撃（ルート・ユーザー別） — lv1
+
+**何が見えるか**
+`user.id` と `http.route` の組み合わせにより、「誰が・どの脆弱なエンドポイントを・何回叩いたか」の帰属が可能。
+baseでは「エンドポイントへの集中」しか見えなかったが、lv1では攻撃ユーザーの特定ができる。
+
+**観測できる攻撃・脆弱性**
+- SQLi: `/search/results` への集中（A03 Injection）
+- LFI/パストラバーサル: `/files/preview` への集中 + ステータス分布（A01 Broken Access Control）
+- IDOR: `/daily-reports` への他ユーザーIDアクセス（A01 Broken Access Control）
+- SSRF: Webhookエンドポイントへのアクセス（A10 SSRF）
+- Mass Assignment: PUT/PATCHリクエストのユーザー帰属（A01 Broken Access Control）
+
+**OWASP Top 10との対応**
+- A01 Broken Access Control（LFI、IDOR、Mass Assignment）
+- A03 Injection（SQLi）
+- A10 SSRF
+
+**MITRE ATT&CK**
+- TA0009 Collection / T1190（SQLi）
+- TA0007 Discovery / T1083（LFI）
+- TA0009 Collection / T1530（IDOR）
+- TA0010 Exfiltration / T1567（SSRF）
+- TA0004 Privilege Escalation / T1548（Mass Assignment）
+
+**lv2との違い**
+ペイロードの内容・攻撃の成否は見えない。「試みた」ことは分かるが「成功した」かはlv2で確認する。
+```
+
+lv1では「どのユーザーが・どのルートを・何回叩いたか」が分かるため、攻撃の帰属が可能になる。
+
+| ウィジェット | NRQL | 目的 |
+|---|---|---|
+| /search/results アクセス（user.id別・時系列） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv1' AND http.route = 'search/results' FACET user.id TIMESERIES 1 minute` | SQLi試行とその実行ユーザー |
+| /files/preview アクセス（ステータス別） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv1' AND http.route = 'files/preview' FACET http.status, user.id` | LFI試行のステータス分布（500=サーバーエラー誘発） |
+| PUT/PATCH リクエスト（ルート・ユーザー別） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv1' AND http.method IN ('PUT', 'PATCH') FACET http.route, user.id` | Mass Assignment試行（どのユーザーが何を更新しようとしたか） |
+| SSRF候補エンドポイント（webhook系）アクセス | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv1' AND http.route LIKE '%webhook%' FACET user.id, http.status TIMESERIES 1 minute` | SSRF試行（`07_ssrf_cmdi.sh`） |
+| /daily-reports アクセス（ユーザー別） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv1' AND http.route LIKE '%daily-reports%' FACET user.id, http.status` | IDOR試行（他ユーザーの日報閲覧） |
+
+---
+
+### ダッシュボード 3: lv2（`nr-awesome-groupware-ext-lv2`）
+
+`AppEvent` / `SecuritySuspiciousRequest` / `AbnormalPostShape` カスタムイベントが使える。
+lv1の属性に加え、「アプリが何を検知したか」「MITRE/OWASPでいうどの攻撃か」が直接見える。
+
+#### Page 3-1: AppEvent サマリー
+
+**先頭Markdownウィジェット（text）:**
+```
+## AppEvent サマリー — lv2（アプリ計装によるセキュリティイベント）
+
+**何が見えるか**
+各コントローラーが攻撃パターンを検知したときに記録する `AppEvent` カスタムイベント。
+「攻撃が試みられた」だけでなく「アプリが実際に検知した」イベントを severity / MITRE / OWASP 付きで一覧できる。
+
+**観測できる攻撃・脆弱性（全AppEvent種別）**
+| type | severity | OWASP | MITRE |
+|---|---|---|---|
+| sensitive_info_exposure | medium | A05 | TA0007 Discovery |
+| user_enumeration | medium | A01 | TA0009 Collection |
+| honeytoken_triggered | high | A07 | TA0009 Collection |
+| sqli_success | high | A03 | TA0009 Collection |
+| idor | medium | A01 | TA0009 Collection |
+| path_traversal | medium | A01 | TA0007 Discovery |
+| unrestricted_file_upload | high | A04 | TA0003 Persistence |
+| ssrf | high | A10 | TA0010 Exfiltration |
+| mass_assignment | high | A01 | TA0004 Privilege Escalation |
+| insecure_deserialization | medium | A08 | TA0003 Persistence |
+| open_redirect | medium | A01 | TA0001 Initial Access |
+
+**lv1との違い**
+「試みた」ではなく「アプリが検知した」。成否の判断材料になる。ペイロードのMITRE分類も自動付与。
+```
+
+全体像を把握する入口。どの攻撃種別が・どの深刻度で・何件起きているかを一覧する。
+
+| ウィジェット | NRQL | 目的 |
+|---|---|---|
+| AppEvent 件数ビルボード（直近30分） | `FROM AppEvent SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' SINCE 30 minutes ago` | 攻撃イベントの総数 |
+| AppEvent 種別 × severity テーブル | `FROM AppEvent SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' FACET suspected_attack_type, suspected_severity` | 攻撃種別と深刻度の全体像 |
+| AppEvent タイムライン（種別別） | `FROM AppEvent SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' FACET suspected_attack_type TIMESERIES 1 minute` | 攻撃フェーズの時系列（偵察→列挙→攻撃の流れ） |
+| high severity AppEvent テーブル（直近） | `FROM AppEvent SELECT suspected_attack_type, suspected_mitre_tactic, ip, uri WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_severity = 'high' LIMIT 50` | 即時確認が必要なイベント一覧 |
+
+#### Page 3-2: SecuritySuspiciousRequest（Middleware自動検知）
+
+**先頭Markdownウィジェット（text）:**
+```
+## SecuritySuspiciousRequest — lv2（Middlewareパターンマッチ検知）
+
+**何が見えるか**
+`NrSecurityEventsMiddleware` が全リクエストのパラメータ値をパターンマッチした結果。
+AppEventより広く・浅く検知する（コントローラーに到達する前の段階で記録）。
+実際のペイロード文字列（`threat.value`）が確認できる唯一のイベント。
+
+**観測できる攻撃・脆弱性**
+- SQLi（`threat.type = 'SQLi'`）: UNION SELECT、OR 1=1 等のパターン（A03 Injection）
+- XSS（`threat.type = 'XSS'`）: `<script>`、`javascript:` 等のパターン（A03 Injection）
+- パストラバーサル（`threat.type = 'PathTraversal'`）: `../`、`%2e%2e` 等のパターン（A01 Broken Access Control）
+
+**OWASP Top 10との対応**
+- A01 Broken Access Control（PathTraversal）
+- A03 Injection（SQLi、XSS）
+
+**MITRE ATT&CK**
+- TA0009 Collection / T1190（SQLi）
+- TA0001 Initial Access / T1059.007（XSS）
+- TA0007 Discovery / T1083（PathTraversal）
+
+**AppEventとの違い**
+Middlewareは「パターンが含まれていれば全て記録」するため誤検知を含む可能性がある。
+AppEventは各コントローラーが文脈を判断して記録するため精度が高い。両方を組み合わせて判断する。
+```
+
+`NrSecurityEventsMiddleware` がリクエストのパラメータ値をパターンマッチした結果。
+AppEventより広く・浅く検知する（ペイロードが届いた時点で全て記録）。
+
+| ウィジェット | NRQL | 目的 |
+|---|---|---|
+| 検知種別タイムライン | `FROM SecuritySuspiciousRequest SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' FACET threat.type TIMESERIES 1 minute` | SQLi/XSS/PathTraversalそれぞれの試行波形 |
+| 検知種別分布 | `FROM SecuritySuspiciousRequest SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' FACET threat.type` | 攻撃種別の構成比 |
+| ペイロード詳細テーブル | `FROM SecuritySuspiciousRequest SELECT threat.type, threat.param, threat.value, client.ip, http.path WHERE appName = 'nr-awesome-groupware-ext-lv2' LIMIT 50` | 実際のペイロード内容確認 |
+| 送信元IP別件数 | `FROM SecuritySuspiciousRequest SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' FACET client.ip LIMIT 20` | 攻撃元の特定 |
+
+#### Page 3-3: AbnormalPostShape（CVE誘発試行）
+
+**先頭Markdownウィジェット（text）:**
+```
+## AbnormalPostShape — lv2（CVE-2026-109618/109619 誘発試行）
+
+**何が見えるか**
+`NrSecurityEventsMiddleware` がPOSTリクエストの「形状」を検査した結果。
+通常のフォーム送信では発生しない異常なパラメータ構造（大量パラメータ・深いネスト・upload_progress）を検知する。
+
+**観測できる攻撃**
+- `12_memory_shape.sh` による PHP CVE-2026-109618/109619 誘発試み
+  - `param_count_exceeded`: パラメータ数 > 200（500件送信）
+  - `nest_depth_exceeded`: ネスト深さ > 8（12段ネスト）
+  - `upload_progress_field`: `PHP_SESSION_UPLOAD_PROGRESS` フィールドの存在（CVE-2026-109619 経路）
+  - 上記の複合パターン
+
+**OWASP Top 10との対応**
+- A04 Insecure Design（想定外のリクエスト形状によるサーバー側の異常動作）
+- A06 Vulnerable and Outdated Components（CVE対象コンポーネントの悪用試み）
+
+**MITRE ATT&CK**
+- TA0002 Execution / T1190 Exploit Public-Facing Application（CVE悪用による任意コード実行試み）
+
+**注意**
+このページはCVE悪用「試み」の検知。実際にCVEが発火したかどうかはサーバーログ（NR Logs）で確認する。
+```
+
+`12_memory_shape.sh` が送信する異常形状リクエストの検知。
+PHP CVE-2026-109618/109619 の誘発試みをシグナル別に観測する。
+
+| ウィジェット | NRQL | 目的 |
+|---|---|---|
+| シグナル別タイムライン | `FROM AbnormalPostShape SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' FACET signals TIMESERIES 1 minute` | 各CVE誘発シグナルの発生タイミング |
+| シグナル種別分布 | `FROM AbnormalPostShape SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' FACET signals` | どのシグナルが多いか |
+| 詳細テーブル | `FROM AbnormalPostShape SELECT signals, param_count, max_nest_depth, has_upload_progress, client.ip WHERE appName = 'nr-awesome-groupware-ext-lv2' LIMIT 50` | 異常リクエストのパラメータ数・ネスト深さ等の確認 |
+| コンテンツタイプ別件数 | `FROM AbnormalPostShape SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' FACET content_type` | multipart（upload_progress経路）vs urlencoded の分布 |
+
+#### Page 3-4: Kill Chain（攻撃フェーズ追跡）
+
+**先頭Markdownウィジェット（text）:**
+```
+## Kill Chain — lv2（攻撃フェーズ追跡）
+
+**何が見えるか**
+AppEvent の `suspected_mitre_tactic` を軸に、攻撃の進行段階を時系列で並べる。
+「どこまで攻撃が進んだか」を MITRE ATT&CK フレームワークに沿って一画面で確認できる。
+
+**フェーズ構成**
+1. 偵察（TA0007 Discovery）: `/status` 情報露出、パストラバーサル
+2. 列挙（TA0009 Collection）: ユーザー列挙、ハニートークンアクセス
+3. 認証突破（TA0006 Credential Access）: ブルートフォース
+4. 脆弱性攻撃（TA0009 Collection / TA0010 Exfiltration）: SQLi、IDOR、SSRF
+5. 権限昇格（TA0004 Privilege Escalation）: Mass Assignment
+6. 永続化（TA0003 Persistence）: ファイルアップロード、デシリアライゼーション
+
+**OWASP Top 10との対応（全フェーズ横断）**
+- A01 Broken Access Control: 列挙・IDOR・LFI・Mass Assignment
+- A03 Injection: SQLi
+- A04 Insecure Design: ファイルアップロード
+- A07 Authentication Failures: ブルートフォース・ハニートークン
+- A08 Software and Data Integrity Failures: デシリアライゼーション
+- A10 SSRF
+
+**このページで「ハニートークンが赤くなったら攻撃が列挙フェーズに達した」と即座に判断できる。**
+```
+
+攻撃の進行段階を時系列で並べ、「どこまで進んだか」を一目で確認できるレイアウト。
+AppEventの `suspected_mitre_tactic` でフェーズを分類する。
+
+| フェーズ | ウィジェット | NRQL |
+|---|---|---|
+| 偵察 | `sensitive_info_exposure` 件数 | `FROM AppEvent SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_attack_type = 'sensitive_info_exposure'` |
+| 列挙 | `user_enumeration` タイムライン | `FROM AppEvent SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_attack_type = 'user_enumeration' TIMESERIES 1 minute` |
+| 列挙 | `honeytoken_triggered` ビルボード | `FROM AppEvent SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_attack_type = 'honeytoken_triggered'`（1件でも赤） |
+| 認証突破 | ログインPOST 失敗件数（時系列） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' AND http.route LIKE '%login%' AND http.method = 'POST' AND http.status >= 400 TIMESERIES 1 minute` |
+| 脆弱性攻撃 | MITRE タクティクス分布 | `FROM AppEvent SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' FACET suspected_mitre_tactic` |
+| 脆弱性攻撃 | OWASP カテゴリ分布 | `FROM AppEvent SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' FACET suspected_owasp_category` |
+| 権限昇格 | `mass_assignment` AppEvent テーブル | `FROM AppEvent SELECT suspected_attack_type, ip, uri WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_attack_type = 'mass_assignment'` |
+| 永続化 | ファイルアップロード/デシリアライゼーション | `FROM AppEvent SELECT suspected_attack_type, ip, uri WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_attack_type IN ('unrestricted_file_upload', 'insecure_deserialization')` |
+
+---
+
+## アラート設計（8条件）
+
+アラートポリシーは `Security - nr-awesome-groupware` の1つにまとめ、全条件をぶら下げる。
+通知チャンネルは別途手動設定。
+
+### 閾値の考え方
+
+攻撃スクリプトは `run-loop.sh` で3分間隔、各攻撃スクリプト内でも複数ペイロードを連射する設計。
+「正常なグループウェア利用」は社内ツール想定なので、ログイン試行・検索は数分で数件が上限というベースラインを想定。
+
+### 条件一覧
+
+| # | 条件名 | NRQL | 閾値 | 閾値の理由 |
+|---|---|---|---|---|
+| 1 | ブルートフォース検知 | `FROM Transaction SELECT count(*) WHERE http.route LIKE '%login%' AND http.method = 'POST' WHERE appName IN ('nr-awesome-groupware-ext-lv1', 'nr-awesome-groupware-ext-lv2')` | 5分で **30回**超 | `02_bruteforce.sh` はパスワードリスト×ユーザーリストを連射するため1分あたり数十回に達する。社内グループウェアの正常ログイン試行は5分で数件程度。30回は誤検知しにくい水準 |
+| 2 | 4xxエラーレートスパイク（全サービス） | `FROM Transaction SELECT percentage(count(*), WHERE response.status >= 400) WHERE appName IN ('nr-awesome-groupware', 'nr-awesome-groupware-ext-lv1', 'nr-awesome-groupware-ext-lv2')` | **20%** 超 | 偵察の403/404連射・SQLiのエラー誘発でエラーレートが急上昇する。通常運用で4xxが20%を超えることは社内ツールでは考えにくい |
+| 3 | ハニートークンアクセス | `FROM AppEvent SELECT count(*) WHERE suspected_attack_type = 'honeytoken_triggered'` | **1回**以上 | `backup_admin@example.com` は実運用で誰もアクセスしないデコイアカウント。1回でも検知したら攻撃者がユーザー列挙フェーズに入った確実な証拠 |
+| 4 | high severity イベント急増 | `FROM AppEvent SELECT count(*) WHERE suspected_severity = 'high'` | 5分で **3回**超 | `sqli_success`, `ssrf`, `mass_assignment`, `unrestricted_file_upload` 等が high。1〜2件は誤検知もありうるが、5分で4件以上なら攻撃スクリプトの連射と判断できる |
+| 5 | SQLi 検知 | `FROM AppEvent SELECT count(*) WHERE suspected_attack_type = 'sqli_success'` | **1回**以上 | SQLiが1件でも成功したことを意味する（`AppEvent` は実際にパターンマッチしたときのみ記録）。正常利用での誤検知はほぼゼロ |
+| 6 | Mass Assignment 検知 | `FROM AppEvent SELECT count(*) WHERE suspected_attack_type = 'mass_assignment'` | **1回**以上 | `is_admin` フィールドが含まれるリクエストのみ記録される。通常フォームに `is_admin` が存在しないため誤検知なし |
+| 7 | SecuritySuspiciousRequest 急増 | `FROM SecuritySuspiciousRequest SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2'` | 5分で **10回**超 | ZAPスキャンや攻撃スクリプトの連射で数十〜数百件/分に達する。Middleware検知はパターンマッチなので誤検知もある程度あるため、1件単位ではなく10件超で発報 |
+| 8 | AbnormalPostShape 検知 | `FROM AbnormalPostShape SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2'` | **1回**以上 | `12_memory_shape.sh` による意図的な異常リクエスト。500パラメータ送信や12段ネストは通常のフォーム送信では発生しない。1件でも即発報 |
+
+---
+
+## 実装メモ
+
+- `dashboard_base.tf` / `dashboard_lv1.tf` / `dashboard_lv2.tf`: それぞれ `newrelic_one_dashboard_raw` リソース1つ。ウィジェット定義はJSON埋め込み
+- `alerts.tf`: `newrelic_alert_policy` 1つ + `newrelic_nrql_alert_condition` 8つ
+  - 条件 1, 2 は `appName` を WHERE句でフィルタ（lv1/lv2 or 全サービス）
+  - 条件 3〜8 は lv2 専用（`appName = 'nr-awesome-groupware-ext-lv2'`）
+- `variables.tf`: `account_id`, `api_key`, `region`（デフォルト `JP`）を変数化
+- アラートの `violation_time_limit_seconds`: 3600（1時間で自動クローズ）
+- アラートの `fill_option`: `none`（データなし区間を0補完しない）
