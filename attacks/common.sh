@@ -35,6 +35,13 @@ get_csrf() {
 
 sleep_delay() { sleep "$DELAY"; }
 
+# APP_URLが設定されているため <form action="..."> は "http://host/path" のような
+# 絶対URLでレンダリングされる。action="\K/[^"]+" のような「/で始まる」前提の正規表現は
+# 一致しないため、スキーム+ホスト部分を取り除いてパスだけにする。
+strip_origin() {
+    sed -E 's#^https?://[^/]+##'
+}
+
 # ログイン後にサイト内リンクをクロールしてURLリストを構築する。
 # 結果は $DISCOVERED_URLS に保存される（重複排除済みパス一覧）。
 crawl_site() {
@@ -59,9 +66,9 @@ crawl_site() {
             -o /dev/null -w "" "$BASE_URL$path" 2>/dev/null; \
                curl -s -c "$COOKIE_JAR" -b "$COOKIE_JAR" "$BASE_URL$path" 2>/dev/null)
 
-        # href からパスを抽出
+        # href からパスを抽出（同一オリジンの絶対URLも拾ってパスに正規化。外部ドメインは除外）
         local links
-        links=$(echo "$body" | grep -oP 'href="\K/[^"?#]+' | sort -u)
+        links=$(echo "$body" | grep -oP "href=\"\K(${BASE_URL})?/[^\"?#]+" | strip_origin | sort -u)
         for link in $links; do
             # 同一ドメインのパスのみ、静的アセットを除外
             echo "$link" | grep -qE '\.(css|js|png|jpg|gif|ico|woff|svg)$' && continue
@@ -71,8 +78,8 @@ crawl_site() {
             [ "$seen" = "0" ] && queue+=("$link")
         done
 
-        # action からフォームエンドポイントを抽出
-        echo "$body" | grep -oP 'action="\K/[^"]+' >> "$DISCOVERED_FORMS" 2>/dev/null || true
+        # action からフォームエンドポイントを抽出（絶対URLはパスに正規化）
+        echo "$body" | grep -oP 'action="\K[^"]+' | strip_origin >> "$DISCOVERED_FORMS" 2>/dev/null || true
 
         sleep 0.2
         # 深くなりすぎないよう上限

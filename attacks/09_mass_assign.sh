@@ -27,7 +27,7 @@ while IFS= read -r path; do
     HAS_PUT=$(echo "$BODY" | grep -ciE '_method.*PUT|_method.*PATCH|method.*put|method.*patch')
     HAS_EDIT=$(echo "$path" | grep -ciE 'edit|profile|settings|account|update')
     if [ "$HAS_PUT" -gt 0 ] || [ "$HAS_EDIT" -gt 0 ]; then
-        ACTION=$(echo "$BODY" | grep -oP 'action="\K/[^"]+' | head -1)
+        ACTION=$(echo "$BODY" | grep -oP 'action="\K[^"]+' | strip_origin | head -1)
         ok "更新フォーム発見: $path (action=$ACTION)"
         [ -n "$ACTION" ] && UPDATE_ENDPOINTS+=("$ACTION") || UPDATE_ENDPOINTS+=("$path")
     fi
