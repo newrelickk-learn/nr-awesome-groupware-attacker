@@ -64,6 +64,7 @@ services:
       NEW_RELIC_ACCOUNT_ID: ${NEW_RELIC_ACCOUNT_ID}
       NEW_RELIC_APP_NAME: nr-awesome-groupware
       NEW_RELIC_COLLECTOR_HOST: collector.jp.nr-data.net
+      LOG_CHANNEL: stderr
     depends_on:
       - db-base
     restart: unless-stopped
@@ -97,6 +98,7 @@ services:
       NEW_RELIC_APP_NAME: nr-awesome-groupware-ext-lv1
       NEW_RELIC_COLLECTOR_HOST: collector.jp.nr-data.net
       NR_EXTENSION_PROVIDERS: "NrTransactionAttrs\\NrTransactionAttrsServiceProvider"
+      LOG_CHANNEL: stderr
     depends_on:
       - db-ext-lv1
     restart: unless-stopped
@@ -130,6 +132,7 @@ services:
       NEW_RELIC_APP_NAME: nr-awesome-groupware-ext-lv2
       NEW_RELIC_COLLECTOR_HOST: collector.jp.nr-data.net
       NR_EXTENSION_PROVIDERS: "NrTransactionAttrs\\NrTransactionAttrsServiceProvider,NrSecurityEvents\\NrSecurityEventsServiceProvider"
+      LOG_CHANNEL: stderr
     depends_on:
       - db-ext-lv2
     restart: unless-stopped
