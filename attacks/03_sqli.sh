@@ -27,7 +27,7 @@ log "Step2: GETパラメータを持つページを探索..."
 while IFS= read -r path; do
     BODY=$(get "$path")
     # GET フォームのaction
-    GET_FORMS=$(echo "$BODY" | grep -oP '<form[^>]+method=["\']?get["\']?[^>]*>' | grep -oP 'action="\K/[^"]+' )
+    GET_FORMS=$(echo "$BODY" | grep -oP "<form[^>]+method=[\"']?get[\"']?[^>]*>" | grep -oP 'action="\K/[^"]+' )
     for form_action in $GET_FORMS; do
         ok "GETフォーム発見: $form_action (from $path)"
         PARAM_ENDPOINTS+=("$form_action")

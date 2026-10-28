@@ -23,9 +23,9 @@ POST_ENDPOINTS=()
 log "Step2: POSTフォームとそのフィールドを収集..."
 while IFS= read -r path; do
     BODY=$(get "$path")
-    HAS_POST=$(echo "$BODY" | grep -ciE '<form[^>]+method=["\']?post["\']?')
+    HAS_POST=$(echo "$BODY" | grep -ciE "<form[^>]+method=[\"']?post[\"']?")
     if [ "$HAS_POST" -gt 0 ]; then
-        ACTION=$(echo "$BODY" | grep -oP '<form[^>]+method=["\']?post["\']?[^>]*>' | grep -oP 'action="\K/[^"]+' | head -1)
+        ACTION=$(echo "$BODY" | grep -oP "<form[^>]+method=[\"']?post[\"']?[^>]*>" | grep -oP 'action="\K/[^"]+' | head -1)
         FIELDS=$(echo "$BODY" | grep -oP '<(input|textarea)[^>]+name="\K[^"]+' | sort -u | tr '\n' ' ')
         ok "POSTフォーム発見: $path → action=$ACTION fields=[$FIELDS]"
         # form_data / data / payload / content 系のフィールドがあるものを優先

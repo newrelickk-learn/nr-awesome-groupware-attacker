@@ -94,17 +94,20 @@ sleep_delay
 log "Step4: 大量パラメータ + upload_progress 複合..."
 CSRF=$(get_csrf "/dashboard")
 echo "test" > /tmp/test_shape2.txt
-EXTRA_FIELDS=""
+EXTRA_FIELDS=()
 for i in $(seq 1 300); do
-    EXTRA_FIELDS="${EXTRA_FIELDS} -F p${i}=v${i}"
+    EXTRA_FIELDS+=(-F "p${i}=v${i}")
 done
-eval curl -s -o /dev/null -w "%{http_code}" \
+# eval で組み立てると file=@...;type=... のクオートが再パース時に失われ、
+# ";" がコマンド区切りとして解釈されてしまう（-F: command not found）ため
+# 配列展開で直接渡す。
+curl -s -o /dev/null -w "%{http_code}" \
     -c "$COOKIE_JAR" -b "$COOKIE_JAR" \
     -X POST "$BASE_URL${UPLOAD_ENDPOINT}" \
     -F "_token=${CSRF}" \
     -F "PHP_SESSION_UPLOAD_PROGRESS=detect_test_combined" \
     -F "file=@/tmp/test_shape2.txt;type=text/plain" \
-    $EXTRA_FIELDS | xargs -I{} bash -c 'ok "複合POST: HTTP {}"' 2>/dev/null || \
+    "${EXTRA_FIELDS[@]}" | xargs -I{} bash -c 'ok "複合POST: HTTP {}"' 2>/dev/null || \
     ok "複合POST 完了"
 rm -f /tmp/test_shape2.txt
 

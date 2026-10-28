@@ -24,7 +24,7 @@ log "Step2: アップロード系フォームを探索..."
 while IFS= read -r path; do
     BODY=$(get "$path")
     # multipart/form-data または type=file を持つフォームを探す
-    HAS_FILE=$(echo "$BODY" | grep -ciE 'type=["\']?file["\']?|enctype=["\']?multipart')
+    HAS_FILE=$(echo "$BODY" | grep -ciE "type=[\"']?file[\"']?|enctype=[\"']?multipart")
     if [ "$HAS_FILE" -gt 0 ]; then
         ACTION=$(echo "$BODY" | grep -oP 'action="\K/[^"]+' | head -1)
         ok "ファイルアップロードフォーム発見: $path (action=$ACTION)"

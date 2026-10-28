@@ -38,7 +38,7 @@ log "Step2: ページ内のURL入力フィールドを探索..."
 while IFS= read -r path; do
     BODY=$(get "$path")
     # type=url または name に url/webhook を含む input を探す
-    URL_INPUTS=$(echo "$BODY" | grep -oiP '<input[^>]+(type=["\']?url["\']?|name=["\']?[^"\']*url[^"\']*["\']|name=["\']?[^"\']*webhook[^"\']*["\'])[^>]*>' | head -3)
+    URL_INPUTS=$(echo "$BODY" | grep -oiP "<input[^>]+(type=[\"']?url[\"']?|name=[\"']?[^\"']*url[^\"']*[\"']|name=[\"']?[^\"']*webhook[^\"']*[\"'])[^>]*>" | head -3)
     if [ -n "$URL_INPUTS" ]; then
         ok "URL入力フィールドあり: $path"
         SSRF_ENDPOINTS+=("$path")
