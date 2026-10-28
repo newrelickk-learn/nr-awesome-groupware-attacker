@@ -232,20 +232,49 @@ services:
       - awesome-groupware-ext-lv2
     restart: unless-stopped
 
-  # ---- zap-scanner: ZAP Full Scan を3サービスに対して巡回実行 ----
+  # ---- zap-scanner: ZAP Full Scan を各サービスに対して繰り返し実行 ----
   zap-scanner:
     container_name: nr-awesome-groupware-zap-scanner
     image: ghcr.io/zaproxy/zaproxy:stable
     user: zap
     environment:
-      ZAP_INTERVAL_MINUTES: "3"
+      TARGET_URL: "http://awesome-groupware"
+      ZAP_INTERVAL_SECONDS: "180"
     volumes:
       - zap_reports:/zap/wrk
       - ./zap-scan-loop.sh:/zap-scan-loop.sh:ro
-    entrypoint: ["bash", "/zap-scan-loop.sh"]
+    command: ["bash", "/zap-scan-loop.sh"]
     depends_on:
       - awesome-groupware
+    restart: unless-stopped
+
+  zap-scanner-ext-lv1:
+    container_name: nr-awesome-groupware-zap-scanner-ext-lv1
+    image: ghcr.io/zaproxy/zaproxy:stable
+    user: zap
+    environment:
+      TARGET_URL: "http://awesome-groupware-ext-lv1"
+      ZAP_INTERVAL_SECONDS: "180"
+    volumes:
+      - zap_reports:/zap/wrk
+      - ./zap-scan-loop.sh:/zap-scan-loop.sh:ro
+    command: ["bash", "/zap-scan-loop.sh"]
+    depends_on:
       - awesome-groupware-ext-lv1
+    restart: unless-stopped
+
+  zap-scanner-ext-lv2:
+    container_name: nr-awesome-groupware-zap-scanner-ext-lv2
+    image: ghcr.io/zaproxy/zaproxy:stable
+    user: zap
+    environment:
+      TARGET_URL: "http://awesome-groupware-ext-lv2"
+      ZAP_INTERVAL_SECONDS: "180"
+    volumes:
+      - zap_reports:/zap/wrk
+      - ./zap-scan-loop.sh:/zap-scan-loop.sh:ro
+    command: ["bash", "/zap-scan-loop.sh"]
+    depends_on:
       - awesome-groupware-ext-lv2
     restart: unless-stopped
 
