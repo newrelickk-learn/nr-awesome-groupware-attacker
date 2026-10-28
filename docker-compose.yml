@@ -196,7 +196,7 @@ services:
       context: ${NR_WORK_DIR:-/opt/nr-work}/nr-awesome-groupware/scenario-tests
     environment:
       BASE_URL: http://awesome-groupware
-      INTERVAL_MINUTES: "60"
+      INTERVAL_MINUTES: "0"
       INITIAL_DELAY_SECONDS: "120"
     volumes:
       - scenario_results:/results
@@ -210,7 +210,7 @@ services:
       context: ${NR_WORK_DIR:-/opt/nr-work}/nr-awesome-groupware/scenario-tests
     environment:
       BASE_URL: http://awesome-groupware-ext-lv1
-      INTERVAL_MINUTES: "60"
+      INTERVAL_MINUTES: "0"
       INITIAL_DELAY_SECONDS: "120"
     volumes:
       - scenario_results:/results
