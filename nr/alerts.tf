@@ -186,6 +186,141 @@ resource "newrelic_nrql_alert_condition" "abnormal_post_shape" {
   violation_time_limit_seconds = 3600
 }
 
+# ---- lv1属性を使った複合アラート（NrTransactionAttrsMiddleware が付与する属性） ------
+
+# 12. IDOR走査検知（lv1/lv2）
+# 同一ユーザーが5分間に50件超の数値IDルートへのGET 200を記録した場合。
+# security.idor.route + user.id の組み合わせで「誰が・どのリソースを連番スキャンしたか」を検知。
+# 正常なグループウェア利用で50件/5分を超えることは考えにくい。
+resource "newrelic_nrql_alert_condition" "idor_scan" {
+  policy_id = newrelic_alert_policy.security.id
+
+  name    = "IDOR走査検知（lv1/lv2）"
+  type    = "static"
+  enabled = true
+
+  nrql {
+    query = "FROM Transaction SELECT count(*) WHERE appName IN ('nr-awesome-groupware-ext-lv1', 'nr-awesome-groupware-ext-lv2') AND security.idor.route IS NOT NULL FACET user.id, security.idor.route"
+  }
+
+  critical {
+    operator              = "above"
+    threshold             = 50
+    threshold_duration    = 300
+    threshold_occurrences = "all"
+  }
+
+  fill_option                  = "none"
+  aggregation_window           = 60
+  violation_time_limit_seconds = 3600
+}
+
+# 13. 未認証でのPOST急増（lv1/lv2）
+# user.id = 'guest' かつ http.method = 'POST' が5分で20件超。
+# 未認証のPOST連射はブルートフォース・SSRF・CSRF試行の典型パターン。
+# ログインエンドポイント以外（webhook、API等）への未認証POSTも捉える。
+resource "newrelic_nrql_alert_condition" "unauthenticated_post_spike" {
+  policy_id = newrelic_alert_policy.security.id
+
+  name    = "未認証POSTリクエスト急増（lv1/lv2）"
+  type    = "static"
+  enabled = true
+
+  nrql {
+    query = "FROM Transaction SELECT count(*) WHERE appName IN ('nr-awesome-groupware-ext-lv1', 'nr-awesome-groupware-ext-lv2') AND user.id = 'guest' AND http.method = 'POST' FACET http.route"
+  }
+
+  critical {
+    operator              = "above"
+    threshold             = 20
+    threshold_duration    = 300
+    threshold_occurrences = "all"
+  }
+
+  fill_option                  = "none"
+  aggregation_window           = 60
+  violation_time_limit_seconds = 3600
+}
+
+# 14. 攻撃ツールのUser-Agent検知（lv1/lv2）
+# sqlmap / OWASP ZAP / nikto / curl 等の攻撃ツール固有のUser-Agentを検知。
+# client.user_agent 属性（lv1以上で記録）を使った複合検知。1件でも即発報。
+resource "newrelic_nrql_alert_condition" "attack_tool_useragent" {
+  policy_id = newrelic_alert_policy.security.id
+
+  name    = "攻撃ツールUser-Agent検知（lv1/lv2）"
+  type    = "static"
+  enabled = true
+
+  nrql {
+    query = "FROM Transaction SELECT count(*) WHERE appName IN ('nr-awesome-groupware-ext-lv1', 'nr-awesome-groupware-ext-lv2') AND (client.user_agent LIKE '%sqlmap%' OR client.user_agent LIKE '%ZAP%' OR client.user_agent LIKE '%nikto%' OR client.user_agent LIKE '%Nmap%')"
+  }
+
+  critical {
+    operator              = "above"
+    threshold             = 0
+    threshold_duration    = 300
+    threshold_occurrences = "at_least_once"
+  }
+
+  fill_option                  = "none"
+  aggregation_window           = 60
+  violation_time_limit_seconds = 3600
+}
+
+# 15. URLパストラバーサル検知（lv1/lv2）
+# security.threat = 'path_traversal' はNrTransactionAttrsMiddlewareがURLパスを検査して付与。
+# ../ や %2e%2e が含まれるリクエストを1件でも検知したら即発報。
+resource "newrelic_nrql_alert_condition" "path_traversal_lv1" {
+  policy_id = newrelic_alert_policy.security.id
+
+  name    = "URLパストラバーサル検知（lv1/lv2）"
+  type    = "static"
+  enabled = true
+
+  nrql {
+    query = "FROM Transaction SELECT count(*) WHERE appName IN ('nr-awesome-groupware-ext-lv1', 'nr-awesome-groupware-ext-lv2') AND security.threat = 'path_traversal'"
+  }
+
+  critical {
+    operator              = "above"
+    threshold             = 0
+    threshold_duration    = 300
+    threshold_occurrences = "at_least_once"
+  }
+
+  fill_option                  = "none"
+  aggregation_window           = 60
+  violation_time_limit_seconds = 3600
+}
+
+# 16. ブルートフォース: 同一メールハッシュへの集中（targeted）vs 分散（credential stuffing）（lv1/lv2）
+# login.email_hash（SHA-256先頭8文字）が同一ハッシュに集中 → targeted attack。
+# 多数のハッシュに分散 → credential stuffing。
+# 5分で同一ハッシュに10件超を targeted として検知。
+resource "newrelic_nrql_alert_condition" "targeted_bruteforce" {
+  policy_id = newrelic_alert_policy.security.id
+
+  name    = "Targeted ブルートフォース検知（lv1/lv2）"
+  type    = "static"
+  enabled = true
+
+  nrql {
+    query = "FROM Transaction SELECT count(*) WHERE appName IN ('nr-awesome-groupware-ext-lv1', 'nr-awesome-groupware-ext-lv2') AND security.threat = 'bruteforce_attempt' AND login.email_hash IS NOT NULL FACET login.email_hash"
+  }
+
+  critical {
+    operator              = "above"
+    threshold             = 10
+    threshold_duration    = 300
+    threshold_occurrences = "all"
+  }
+
+  fill_option                  = "none"
+  aggregation_window           = 60
+  violation_time_limit_seconds = 3600
+}
+
 # ---- 全サービス共通: 基本的な健全性アラート --------------------------------
 # 攻撃有無に関わらず全サービスで常時監視する。
 # appName FACET で3サービスを1条件でカバーし、サービスごとに個別インシデントを開く。

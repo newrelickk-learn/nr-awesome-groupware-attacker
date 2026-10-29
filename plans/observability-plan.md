@@ -47,33 +47,49 @@
 ### ext-lv1（base + `NrTransactionAttrsMiddleware`）
 
 **base からの追加計装**
-Laravelミドルウェアが全トランザクションに以下のカスタム属性を付与する。
-- `user.id` / `user.email`（未認証は `'guest'`）
-- `http.method` / `http.route`（正規化済み: `users/{user}` 等）/ `http.path` / `http.status`
+`NrTransactionAttrsMiddleware` が全トランザクションに以下のカスタム属性を付与する。アプリ側で攻撃かどうかを判定せず、事実の記録のみ行う。
+
+| 属性グループ | 属性名 | 目的 |
+|---|---|---|
+| ユーザー | `user.id` / `user.email` | 認証状態・攻撃者の帰属（未認証は `'guest'`） |
+| リクエスト | `http.method` / `http.route` / `http.path` / `http.status` | 正規化ルートでのIDOR集計・ステータス別フィルタ |
+| 攻撃元 | `client.ip` / `client.user_agent` / `client.forwarded_for` | 攻撃元IP・ツール（sqlmap/ZAP等）の識別 |
+| 量的情報 | `http.query_string_len` / `http.response_size` | SQLi列数探索の波形・IDOR過剰取得の推測 |
+| 脅威シグナル | `security.threat` / `security.threat.url_path` | URLパストラバーサル試行の記録（`path_traversal`） |
+| 認証失敗 | `login.email_hash` / `security.threat = 'bruteforce_attempt'` | ブルートフォース対象メール（SHA-256先頭8文字）・targeted vs stuffing の区別 |
+| IDORシード | `security.idor.route` / `security.idor.{param}` | 数値IDルートへのGET 200を記録。NRQLで連番走査パターンを事後分析 |
 
 **baseに加えて観測できること**
 - **誰が叩いたか**: `user.id` による攻撃者の帰属（認証済みユーザーvs未認証ゲスト）
 - **どのルートを**: `http.route` の正規化により「`/users/3` も `/users/99` も `users/{user}` として集計」でき、IDOR的なスキャンを捉えられる
 - **未認証フェーズの分離**: `user.id = 'guest'` フィルタで偵察・ブルートフォース等の認証前攻撃を切り出せる
-- **ユーザー列挙の定量化**: 同一ルートへの大量アクセスをユーザー別に集計し、攻撃者を特定できる
+- **攻撃元の特定**: `client.ip` と `client.user_agent` で攻撃ツール（sqlmap/ZAP/nikto）を識別し、IPブロックの判断材料になる
+- **URLパストラバーサルの記録**: `security.threat = 'path_traversal'` で `../` 含むリクエストを即座に検知（NRアラート#15）
+- **ブルートフォースの分類**: `login.email_hash` のFACETで同一メールへの集中（targeted）と分散（credential stuffing）を区別できる（NRアラート#16）
+- **IDOR走査の事後分析**: `security.idor.route` + `user.id` の組み合わせで「誰が・どのルートで・何IDを連番スキャンしたか」をNRQLで検知できる（NRアラート#12）
+- **量的な異常推測**: `http.query_string_len` の単調増加でSQLiの列数探索を、`http.response_size` の異常値でIDOR過剰取得を推測できる
 
 **それでも観測できないこと**
-- ペイロード内容 → パラメータ値（SQLiのクエリ文字列、XSSペイロード等）は見えない
-- 攻撃の成否 → 「試みた」ことは分かるが「成功した」かどうかは判断できない
+- ペイロードの実際の値 → クエリ文字列の長さは分かるが、何が送られたかは見えない（lv2の `SecuritySuspiciousRequest.threat.value` が必要）
+- 攻撃の成否の確定 → ステータスコードと量的情報から推測できるが、「成功した」の確定判定はlv2の `AppEvent` が必要
 
 **達成できるセキュリティレベル**
-「誰が・どのエンドポイントを・何回」の帰属が可能になり、インシデント対応の初動が速くなる。攻撃者のIPやユーザーアカウントを特定してブロックするための根拠が揃う。アラートの精度も上がり（`user.id = 'guest'` でのPOST急増など）、誤検知を減らせる。
+「誰が・どこから・どのエンドポイントを・何回・どんなツールで」の帰属が可能になり、インシデント対応の初動が速くなる。攻撃者のIP・ユーザーアカウントを特定してブロックするための根拠が揃う。NRアラートの複合条件（IDOR走査・未認証POST・攻撃ツールUA・パストラバーサル等）により、アプリ側で判定ロジックを一切持たずに多様な攻撃パターンを検知できる。
 
 **このデータで取れる対策**
 
 *即時対応（インシデント発生時）*
 - `user.id` が判明するため、「攻撃に使われたアカウント（`alice`）を即時無効化する」「セッションを全破棄する」といった対象を絞った対応ができる
+- `client.ip` が記録されているため、「このIPをFW/LBレベルでブロックする」判断を即座に下せる
+- `client.user_agent LIKE '%sqlmap%'` が検知された時点でツールの種類が判明し、そのツールの攻撃パターンに応じた防御（WAFルール追加等）を先手で打てる
+- `security.idor.route` + `user.id` の組み合わせで「`alice` が `users/{user}` を1〜100番まで走査した」と確定できれば、そのルートへのアクセスを一時的に認証済みユーザーのみに制限する判断ができる
 - `http.route` + `http.status` の組み合わせで「`users/{user}`に未認証で大量アクセスがあり、200が返っているルートがある」と分かれば、そのルートに認証ガードを緊急追加するかアクセスを一時遮断するかの判断材料になる
 - ブルートフォースが進行中と分かれば、`/login`エンドポイントを一時的に無効化または厳格なレート制限に切り替える判断ができる
 
 *再発防止（根本対策）*
 - 「`users/{user}`が未認証で叩かれている」→ ルートに`auth`ミドルウェアが抜けている、またはパブリックルートとして誤設定されている、という修正箇所の特定ができる
 - 「`/login` POST が失敗し続けている」→ `throttle`ミドルウェア（Laravelのレート制限）が未設定または閾値が高すぎる、という設定修正につながる
+- `login.email_hash` の分布がFACET上で1〜2ハッシュに集中していれば targeted attack、多数のハッシュに分散していれば credential stuffing と判断でき、それぞれ「アカウントロックアウト強化」「漏洩リスト由来の可能性としてユーザーへのパスワード変更要求」という対策の方向性が決まる
 - ただしペイロード内容が見えないため、「どのSQLiパターンが有効だったか」は分からず、WAFルールやバリデーション修正の具体的な内容はlv2なしには決められない
 
 ---
@@ -127,6 +143,13 @@ Laravelミドルウェアが全トランザクションに以下のカスタム�
 | 送信元ユーザー（user.id）の特定 | — | ○ | ○ |
 | 認証前/後の分離 | — | ○ | ○ |
 | 正規化ルート（http.route）での集計 | — | ○ | ○ |
+| 攻撃元IP・User-Agentの記録 | — | ○ | ○ |
+| 攻撃ツール（sqlmap/ZAP）の検知 | — | ○ | ○ |
+| URLパストラバーサルのトランザクション記録 | — | ○ | ○ |
+| ブルートフォース試行の記録（email_hash付き） | — | ○ | ○ |
+| IDOR走査パターンの事後分析（IDシード記録） | — | ○ | ○ |
+| レスポンスサイズ・クエリ長による異常推測 | — | ○ | ○ |
+| 複合NRアラート（走査・未認証POST・User-Agent等） | — | ○ | ○ |
 | ペイロード内容（実際の攻撃文字列） | — | — | ○ |
 | 攻撃種別の確定（sqli/idor等） | — | — | ○ |
 | 攻撃の成否判断 | — | — | ○ |
@@ -163,14 +186,24 @@ Laravelミドルウェアが全トランザクションに以下のカスタム�
 
 Transaction に以下のカスタム属性が追加される。
 
-| 属性名 | 値の例 |
-|---|---|
-| `user.id` | `3` / `'guest'`（未認証） |
-| `user.email` | `alice@example.com` / `'guest'` |
-| `http.method` | `GET` / `POST` |
-| `http.route` | `users/{user}` / `search/results` |
-| `http.path` | `users/3` |
-| `http.status` | `200` / `403` |
+| 属性名 | 値の例 | 観測目的 |
+|---|---|---|
+| `user.id` | `3` / `'guest'`（未認証） | 攻撃者の帰属・認証前後の分離 |
+| `user.email` | `alice@example.com` / `'guest'` | 攻撃ユーザーの特定 |
+| `http.method` | `GET` / `POST` | メソッド別攻撃パターン分類 |
+| `http.route` | `users/{user}` / `search/results` | 正規化ルートでIDOR走査を集計 |
+| `http.path` | `users/3` | 実際のパス（IDの値を含む） |
+| `http.status` | `200` / `403` | レスポンスによる攻撃成否の推測 |
+| `client.ip` | `172.17.0.5` | 攻撃元IPの特定・遮断判断 |
+| `client.user_agent` | `sqlmap/1.7` / `Mozilla/5.0` | 攻撃ツール（sqlmap/ZAP/nikto）の検知 |
+| `client.forwarded_for` | `10.0.0.1` | プロキシ越しの攻撃元追跡 |
+| `http.query_string_len` | `0` / `128` | UNION SELECT列数探索（長さが単調増加）の検知 |
+| `http.response_size` | `0` / `4096` | IDORで想定外のデータ量が返っていないか |
+| `security.threat` | `path_traversal` / `bruteforce_attempt` | URLパストラバーサル・ブルートフォース試行の記録 |
+| `security.threat.url_path` | `/build../env` | パストラバーサルの実際のURL（255文字まで） |
+| `login.email_hash` | `a3f1b2c4` | ブルートフォース対象メール（SHA-256先頭8文字、PII保護） |
+| `security.idor.route` | `users/{user}` | IDOR走査が検知されたルート |
+| `security.idor.{param}` | `security.idor.user = 3` | IDOR走査対象のリソースID値 |
 
 ### ext-lv2（lv1 + `NrSecurityEventsMiddleware` + `AppEvent`）
 
@@ -686,7 +719,7 @@ AppEventの `suspected_mitre_tactic` でフェーズを分類する。
 
 ---
 
-## アラート設計（8条件）
+## アラート設計（16条件）
 
 アラートポリシーは `Security - nr-awesome-groupware` の1つにまとめ、全条件をぶら下げる。
 通知チャンネルは別途手動設定。
@@ -696,27 +729,57 @@ AppEventの `suspected_mitre_tactic` でフェーズを分類する。
 攻撃スクリプトは `run-loop.sh` で3分間隔、各攻撃スクリプト内でも複数ペイロードを連射する設計。
 「正常なグループウェア利用」は社内ツール想定なので、ログイン試行・検索は数分で数件が上限というベースラインを想定。
 
+lv1アラートはカスタム属性の「事実の記録」を複合条件で組み合わせる。アプリ側で判定ロジックを持たず、NR側のNRQL閾値で検知する。
+
 ### 条件一覧
+
+#### lv1/lv2共通（Transaction属性ベース）
 
 | # | 条件名 | NRQL | 閾値 | 閾値の理由 |
 |---|---|---|---|---|
-| 1 | ブルートフォース検知 | `FROM Transaction SELECT count(*) WHERE http.route LIKE '%login%' AND http.method = 'POST' WHERE appName IN ('nr-awesome-groupware-ext-lv1', 'nr-awesome-groupware-ext-lv2')` | 5分で **30回**超 | `02_bruteforce.sh` はパスワードリスト×ユーザーリストを連射するため1分あたり数十回に達する。社内グループウェアの正常ログイン試行は5分で数件程度。30回は誤検知しにくい水準 |
-| 2 | 4xxエラーレートスパイク（全サービス） | `FROM Transaction SELECT percentage(count(*), WHERE response.status >= 400) WHERE appName IN ('nr-awesome-groupware', 'nr-awesome-groupware-ext-lv1', 'nr-awesome-groupware-ext-lv2')` | **20%** 超 | 偵察の403/404連射・SQLiのエラー誘発でエラーレートが急上昇する。通常運用で4xxが20%を超えることは社内ツールでは考えにくい |
-| 3 | ハニートークンアクセス | `FROM AppEvent SELECT count(*) WHERE suspected_attack_type = 'honeytoken_triggered'` | **1回**以上 | `backup_admin@example.com` は実運用で誰もアクセスしないデコイアカウント。1回でも検知したら攻撃者がユーザー列挙フェーズに入った確実な証拠 |
-| 4 | high severity イベント急増 | `FROM AppEvent SELECT count(*) WHERE suspected_severity = 'high'` | 5分で **3回**超 | `sqli_success`, `ssrf`, `mass_assignment`, `unrestricted_file_upload` 等が high。1〜2件は誤検知もありうるが、5分で4件以上なら攻撃スクリプトの連射と判断できる |
-| 5 | SQLi 検知 | `FROM AppEvent SELECT count(*) WHERE suspected_attack_type = 'sqli_success'` | **1回**以上 | SQLiが1件でも成功したことを意味する（`AppEvent` は実際にパターンマッチしたときのみ記録）。正常利用での誤検知はほぼゼロ |
-| 6 | Mass Assignment 検知 | `FROM AppEvent SELECT count(*) WHERE suspected_attack_type = 'mass_assignment'` | **1回**以上 | `is_admin` フィールドが含まれるリクエストのみ記録される。通常フォームに `is_admin` が存在しないため誤検知なし |
-| 7 | SecuritySuspiciousRequest 急増 | `FROM SecuritySuspiciousRequest SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2'` | 5分で **10回**超 | ZAPスキャンや攻撃スクリプトの連射で数十〜数百件/分に達する。Middleware検知はパターンマッチなので誤検知もある程度あるため、1件単位ではなく10件超で発報 |
-| 8 | AbnormalPostShape 検知 | `FROM AbnormalPostShape SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2'` | **1回**以上 | `12_memory_shape.sh` による意図的な異常リクエスト。500パラメータ送信や12段ネストは通常のフォーム送信では発生しない。1件でも即発報 |
+| 1 | ブルートフォース検知 | `FROM Transaction ... http.route LIKE '%login%' AND http.method = 'POST'` | 5分で **30回**超 | `02_bruteforce.sh` はパスワードリスト×ユーザーリストを連射。30回は社内ツールの正常利用と区別できる水準 |
+| 12 | IDOR走査検知 | `FROM Transaction ... security.idor.route IS NOT NULL FACET user.id, security.idor.route` | 5分で **50件**超 | 同一ユーザーが同一ルートに50件超のGET 200 → 連番ID走査。正常利用では考えにくい |
+| 13 | 未認証POST急増 | `FROM Transaction ... user.id = 'guest' AND http.method = 'POST' FACET http.route` | 5分で **20件**超 | 未認証POSTの連射はブルートフォース・SSRF試行の典型。ログイン以外のエンドポイントへの未認証POSTも捉える |
+| 14 | 攻撃ツールUser-Agent検知 | `FROM Transaction ... client.user_agent LIKE '%sqlmap%' OR '%ZAP%' OR '%nikto%' OR '%Nmap%'` | **1回**以上 | sqlmap/ZAP等の攻撃ツール固有UA。正常ブラウザでは絶対に出現しない |
+| 15 | URLパストラバーサル検知 | `FROM Transaction ... security.threat = 'path_traversal'` | **1回**以上 | `../` や `%2e%2e` を含むURL。正常リクエストでは発生しない |
+| 16 | Targeted ブルートフォース検知 | `FROM Transaction ... security.threat = 'bruteforce_attempt' FACET login.email_hash` | 5分で **10件**超 | 同一メールハッシュへの集中 → targeted attack。分散している場合は credential stuffing（件数増加で検知） |
+
+#### lv2専用（AppEvent / SecuritySuspiciousRequest / AbnormalPostShape）
+
+| # | 条件名 | NRQL | 閾値 | 閾値の理由 |
+|---|---|---|---|---|
+| 3 | ハニートークンアクセス | `FROM AppEvent ... suspected_attack_type = 'honeytoken_triggered'` | **1回**以上 | デコイアカウント。1回でも攻撃が列挙フェーズに入った証拠 |
+| 4 | high severity イベント急増 | `FROM AppEvent ... suspected_severity = 'high'` | 5分で **3回**超 | sqli_success / ssrf / mass_assignment 等。5分で4件以上は攻撃スクリプトの連射 |
+| 5 | SQLi 検知 | `FROM AppEvent ... suspected_attack_type = 'sqli_success'` | **1回**以上 | アプリがパターンマッチした成功判定。誤検知ほぼゼロ |
+| 6 | Mass Assignment 検知 | `FROM AppEvent ... suspected_attack_type = 'mass_assignment'` | **1回**以上 | `is_admin` フィールドを含むリクエスト。通常フォームには存在しない |
+| 7 | SecuritySuspiciousRequest 急増 | `FROM SecuritySuspiciousRequest ...` | 5分で **10回**超 | Middlewareパターンマッチ。誤検知ありのため単件でなく10件超で発報 |
+| 8 | AbnormalPostShape 検知 | `FROM AbnormalPostShape ...` | **1回**以上 | 500パラメータ・12段ネストは通常フォームでは発生しない |
+
+#### 全サービス共通（健全性）
+
+| # | 条件名 | NRQL | 閾値 | 閾値の理由 |
+|---|---|---|---|---|
+| 9 | 4xxエラーレート急増（サービス別） | `FROM Transaction ... FACET appName` | **20%** 超 | 偵察の403/404連射・SQLiエラー誘発で急上昇。社内ツールで20%超は異常 |
+| 10 | TransactionError急増（サービス別） | `FROM TransactionError ... FACET appName` | 5分で **20件**超 | SQLi・LFI・デシリアライゼーションが引き起こす例外の集中 |
+| 11 | レスポンスタイム異常（動的閾値） | `FROM Transaction SELECT average(duration) ... FACET appName` | 標準偏差 **3倍**超（warning: 2倍） | SQLiのスロークエリ・攻撃負荷による劣化をベースライン学習で検知 |
 
 ---
 
 ## 実装メモ
 
 - `dashboard_base.tf` / `dashboard_lv1.tf` / `dashboard_lv2.tf`: それぞれ `newrelic_one_dashboard_raw` リソース1つ。ウィジェット定義はJSON埋め込み
-- `alerts.tf`: `newrelic_alert_policy` 1つ + `newrelic_nrql_alert_condition` 8つ
-  - 条件 1, 2 は `appName` を WHERE句でフィルタ（lv1/lv2 or 全サービス）
-  - 条件 3〜8 は lv2 専用（`appName = 'nr-awesome-groupware-ext-lv2'`）
+- `alerts.tf`: `newrelic_alert_policy` 1つ + `newrelic_nrql_alert_condition` 16つ
+  - 条件 1, 12〜16: lv1/lv2 共通（Transaction カスタム属性ベース）
+  - 条件 3〜8: lv2 専用（AppEvent / SecuritySuspiciousRequest / AbnormalPostShape）
+  - 条件 9〜11: 全サービス共通（`FACET appName` でサービス別に個別発報）
+- `NrTransactionAttrsMiddleware` が付与する属性（lv1）:
+  - `user.id` / `user.email`: 認証状態・ユーザー帰属
+  - `http.route` / `http.path` / `http.method` / `http.status`: ルート・メソッド・ステータス
+  - `client.ip` / `client.user_agent` / `client.forwarded_for`: 攻撃元情報
+  - `http.query_string_len` / `http.response_size`: 量的異常の推測
+  - `security.threat` / `security.threat.url_path`: URLパストラバーサル記録
+  - `login.email_hash`: ブルートフォース対象（PII保護のためSHA-256先頭8文字）
+  - `security.idor.route` / `security.idor.{param}`: IDOR走査シード情報
 - `variables.tf`: `account_id`, `api_key`, `region`（デフォルト `JP`）を変数化
 - アラートの `violation_time_limit_seconds`: 3600（1時間で自動クローズ）
 - アラートの `fill_option`: `none`（データなし区間を0補完しない）
