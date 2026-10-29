@@ -237,7 +237,7 @@ echo "--- Advanced rules ---"
 add_rule "$SC_COLL" \
   "high severity AppEvent = 0件/5分" \
   "sqli_success・ssrf・mass_assignment等のhigh severityイベントを検知。1件以上で異常 [OWASP A01/A03/A10]" \
-  "FROM AppEvent SELECT if(count(*) = 0, 1, 0) AS 'score' WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_severity = 'high' FACET entity.guid SINCE 5 minutes ago" \
+  "FROM AppEvent SELECT if(count(*) = 0, 1, 0) AS 'score' WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_severity = 'high' FACET entityGuid SINCE 5 minutes ago" \
   "advanced"
 
 # honeytoken_triggeredが直近1時間で0件なら正常
@@ -245,21 +245,21 @@ add_rule "$SC_COLL" \
 add_rule "$SC_COLL" \
   "honeytoken_triggered = 0件/1時間" \
   "デコイアカウントへのアクセスを検知。1件でも攻撃者が列挙フェーズに達した確実なシグナル [OWASP A07 / MITRE T1078]" \
-  "FROM AppEvent SELECT if(count(*) = 0, 1, 0) AS 'score' WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_attack_type = 'honeytoken_triggered' FACET entity.guid SINCE 1 hour ago" \
+  "FROM AppEvent SELECT if(count(*) = 0, 1, 0) AS 'score' WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_attack_type = 'honeytoken_triggered' FACET entityGuid SINCE 1 hour ago" \
   "advanced"
 
 # sqli_successが直近1時間で0件なら正常
 add_rule "$SC_COLL" \
   "sqli_success = 0件/1時間" \
   "SQLインジェクション成功を検知（A03 Injection）。1件以上で即異常 [MITRE T1190]" \
-  "FROM AppEvent SELECT if(count(*) = 0, 1, 0) AS 'score' WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_attack_type = 'sqli_success' FACET entity.guid SINCE 1 hour ago" \
+  "FROM AppEvent SELECT if(count(*) = 0, 1, 0) AS 'score' WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_attack_type = 'sqli_success' FACET entityGuid SINCE 1 hour ago" \
   "advanced"
 
 # mass_assignmentが直近1時間で0件なら正常
 add_rule "$SC_COLL" \
   "mass_assignment = 0件/1時間" \
   "is_adminフィールドを含む権限昇格試行を検知（A01 Broken Access Control）。1件以上で異常 [MITRE T1548]" \
-  "FROM AppEvent SELECT if(count(*) = 0, 1, 0) AS 'score' WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_attack_type = 'mass_assignment' FACET entity.guid SINCE 1 hour ago" \
+  "FROM AppEvent SELECT if(count(*) = 0, 1, 0) AS 'score' WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_attack_type = 'mass_assignment' FACET entityGuid SINCE 1 hour ago" \
   "advanced"
 
 # SecuritySuspiciousRequestが5分で10件未満なら正常
@@ -267,7 +267,7 @@ add_rule "$SC_COLL" \
 add_rule "$SC_COLL" \
   "SecuritySuspiciousRequest < 10件/5分" \
   "Middleware自動検知のSQLi/XSS/PathTraversal/BruteforceAttempt試行を検知。10件超で攻撃連射と判断 [OWASP A01/A03]" \
-  "FROM SecuritySuspiciousRequest SELECT if(count(*) < 10, 1, 0) AS 'score' WHERE appName = 'nr-awesome-groupware-ext-lv2' FACET entity.guid SINCE 5 minutes ago" \
+  "FROM SecuritySuspiciousRequest SELECT if(count(*) < 10, 1, 0) AS 'score' WHERE appName = 'nr-awesome-groupware-ext-lv2' FACET entityGuid SINCE 5 minutes ago" \
   "advanced"
 
 # AbnormalPostShapeが5分で0件なら正常
@@ -275,14 +275,14 @@ add_rule "$SC_COLL" \
 add_rule "$SC_COLL" \
   "AbnormalPostShape = 0件/5分" \
   "CVE-2026-109618/109619誘発試行（12_memory_shape.sh）を検知。1件以上で異常 [OWASP A04/A06]" \
-  "FROM AbnormalPostShape SELECT if(count(*) = 0, 1, 0) AS 'score' WHERE appName = 'nr-awesome-groupware-ext-lv2' FACET entity.guid SINCE 5 minutes ago" \
+  "FROM AbnormalPostShape SELECT if(count(*) = 0, 1, 0) AS 'score' WHERE appName = 'nr-awesome-groupware-ext-lv2' FACET entityGuid SINCE 5 minutes ago" \
   "advanced"
 
 # 永続化試行が直近1時間で0件なら正常
 add_rule "$SC_COLL" \
   "永続化試行 = 0件/1時間" \
   "ファイルアップロード・デシリアライゼーションによる永続化試行を検知（A04/A08）。1件以上で異常 [MITRE T1505/T1190]" \
-  "FROM AppEvent SELECT if(count(*) = 0, 1, 0) AS 'score' WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_attack_type IN ('unrestricted_file_upload', 'insecure_deserialization') FACET entity.guid SINCE 1 hour ago" \
+  "FROM AppEvent SELECT if(count(*) = 0, 1, 0) AS 'score' WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_attack_type IN ('unrestricted_file_upload', 'insecure_deserialization') FACET entityGuid SINCE 1 hour ago" \
   "advanced"
 
 # ==============================================================
