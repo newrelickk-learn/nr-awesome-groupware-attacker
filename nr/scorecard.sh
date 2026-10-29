@@ -149,7 +149,7 @@ add_rule "$SC_BASE_COLL" \
 add_rule "$SC_BASE_COLL" \
   "ログインPOST < 30件/5分" \
   "ブルートフォース攻撃（02_bruteforce.sh）を検知。5分で30件超で異常 [OWASP A07 / MITRE T1110]" \
-  "FROM Transaction SELECT if(count(*) < 30, 1, 0) AS 'score' WHERE appName = 'nr-awesome-groupware' AND name LIKE 'POST %login%' FACET entity.guid SINCE 5 minutes ago"
+  "FROM Transaction SELECT if(count(*) < 30, 1, 0) AS 'score' WHERE appName = 'nr-awesome-groupware' AND name LIKE '%POST /login%' FACET entity.guid SINCE 5 minutes ago"
 
 # /statusアクセスが0件なら正常
 # 理由: 実運用で /status を叩く理由はなく、1件でも偵察の証拠
@@ -203,12 +203,13 @@ add_rule "$SC_LV1_COLL" \
   "ユーザー列挙（01_enum_users.sh）の連番スキャンを検知。20件超で異常 [OWASP A01 / MITRE T1589]" \
   "FROM Transaction SELECT if(count(*) < 20, 1, 0) AS 'score' WHERE appName = 'nr-awesome-groupware-ext-lv1' AND http.route = 'users/{user}' FACET entity.guid SINCE 5 minutes ago"
 
-# ログイン失敗率が80%未満なら正常
-# 理由: ブルートフォースは多数の失敗を伴う
+# ブルートフォース試行が5分で30件未満なら正常
+# 理由: Laravelの認証失敗は302リダイレクトのためステータスコードで判定不可。
+#        security.threat = 'bruteforce_attempt'（セッションエラーベース）の件数で判定する
 add_rule "$SC_LV1_COLL" \
-  "ログイン失敗率 < 80%" \
-  "ブルートフォースによる連続認証失敗を検知。失敗率80%超で異常 [OWASP A07 / MITRE T1110]" \
-  "FROM Transaction SELECT if(percentage(count(*), WHERE response.statusCode >= 400) < 80, 1, 0) AS 'score' WHERE appName = 'nr-awesome-groupware-ext-lv1' AND http.route LIKE '%login%' AND http.method = 'POST' FACET entity.guid SINCE 5 minutes ago"
+  "bruteforce_attempt < 30件/5分" \
+  "ブルートフォースによる連続認証失敗を検知。5分で30件超で異常 [OWASP A07 / MITRE T1110]" \
+  "FROM Transaction SELECT if(count(*) < 30, 1, 0) AS 'score' WHERE appName = 'nr-awesome-groupware-ext-lv1' AND security.threat = 'bruteforce_attempt' FACET entity.guid SINCE 5 minutes ago"
 
 # Page 2-3: 脆弱性攻撃
 # /search/resultsアクセスが5分で10件未満なら正常
