@@ -18,9 +18,21 @@ run_scan() {
     safe_name="$(echo "$target_url" | sed 's|http://||; s|[^a-zA-Z0-9_-]|_|g')"
     report_path="/zap/wrk/report_${safe_name}_$(date +%Y%m%dT%H%M%S).html"
 
-    # 残留ZAPプロセスをクリーンアップしてからスキャン開始
+    # 残留ZAPプロセスとセッションDBロックファイルをクリーンアップ
     pkill -f "zap.jar" 2>/dev/null || true
+    rm -rf /home/zap/.ZAP/session 2>/dev/null || true
     sleep 3
+
+    # ターゲットが応答するまで最大60秒待機（service_startedだとアプリ未準備の可能性）
+    local i=0
+    until curl -sf --max-time 3 "$target_url" -o /dev/null 2>/dev/null; do
+        i=$(( i + 1 ))
+        if [ "$i" -ge 20 ]; then
+            echo "[$(date -Iseconds)] WARNING: $target_url が60秒以内に応答しなかった。スキャンをスキップ。"
+            return
+        fi
+        sleep 3
+    done
 
     echo "[$(date -Iseconds)] ZAP Full Scan 開始: $target_url"
     zap-full-scan.py \
@@ -28,7 +40,6 @@ run_scan() {
         -r "$report_path" \
         -m 2 \
         -I \
-        -d \
         || true
     echo "[$(date -Iseconds)] ZAP Full Scan 完了: $target_url"
 }
