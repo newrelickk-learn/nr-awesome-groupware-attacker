@@ -1,5 +1,19 @@
 resource "newrelic_one_dashboard_raw" "security_base" {
-  name = "Security - nr-awesome-groupware (base)"
+  name       = "Basic"
+  account_id = var.account_id
+
+  variables = jsonencode([{
+    name         = "appName"
+    display_name = "App Name"
+    default_values = ["nr-awesome-groupware"]
+    nrql_query = {
+      account_ids = [var.account_id]
+      query       = "FROM Transaction SELECT uniques(appName) SINCE 1 day ago"
+    }
+    type             = "NRQL"
+    is_multi_selection = false
+    replacement_strategy = "DEFAULT"
+  }])
 
   page {
     name = "トラフィック異常"
@@ -43,7 +57,7 @@ resource "newrelic_one_dashboard_raw" "security_base" {
       configuration = jsonencode({
         nrqlQueries = [{
           accountIds = [var.account_id]
-          query      = "FROM Transaction SELECT percentage(count(*), WHERE response.statusCode >= 400) WHERE appName = 'nr-awesome-groupware' TIMESERIES 1 minute"
+          query      = "FROM Transaction SELECT percentage(count(*), WHERE response.statusCode >= 400) WHERE appName = '{{appName}}' TIMESERIES 1 minute"
         }]
       })
     }
@@ -58,7 +72,7 @@ resource "newrelic_one_dashboard_raw" "security_base" {
       configuration = jsonencode({
         nrqlQueries = [{
           accountIds = [var.account_id]
-          query      = "FROM Transaction SELECT average(duration) WHERE appName = 'nr-awesome-groupware' TIMESERIES 1 minute"
+          query      = "FROM Transaction SELECT average(duration) WHERE appName = '{{appName}}' TIMESERIES 1 minute"
         }]
       })
     }
@@ -73,7 +87,7 @@ resource "newrelic_one_dashboard_raw" "security_base" {
       configuration = jsonencode({
         nrqlQueries = [{
           accountIds = [var.account_id]
-          query      = "FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' TIMESERIES 1 minute"
+          query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' TIMESERIES 1 minute"
         }]
       })
     }
@@ -88,7 +102,7 @@ resource "newrelic_one_dashboard_raw" "security_base" {
       configuration = jsonencode({
         nrqlQueries = [{
           accountIds = [var.account_id]
-          query      = "FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' FACET response.statusCode"
+          query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' FACET response.statusCode"
         }]
       })
     }
@@ -138,7 +152,7 @@ resource "newrelic_one_dashboard_raw" "security_base" {
       configuration = jsonencode({
         nrqlQueries = [{
           accountIds = [var.account_id]
-          query      = "FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND response.statusCode IN (403, 404) FACET name LIMIT 20"
+          query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND response.statusCode IN (403, 404) FACET name LIMIT 20"
         }]
       })
     }
@@ -153,7 +167,7 @@ resource "newrelic_one_dashboard_raw" "security_base" {
       configuration = jsonencode({
         nrqlQueries = [{
           accountIds = [var.account_id]
-          query      = "FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE 'POST %login%' TIMESERIES 1 minute"
+          query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND name LIKE 'POST %login%' TIMESERIES 1 minute"
         }]
       })
     }
@@ -168,7 +182,7 @@ resource "newrelic_one_dashboard_raw" "security_base" {
       configuration = jsonencode({
         nrqlQueries = [{
           accountIds = [var.account_id]
-          query      = "FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE 'POST %login%' AND response.statusCode >= 400 TIMESERIES 1 minute"
+          query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND name LIKE 'POST %login%' AND response.statusCode >= 400 TIMESERIES 1 minute"
         }]
       })
     }
@@ -183,7 +197,7 @@ resource "newrelic_one_dashboard_raw" "security_base" {
       configuration = jsonencode({
         nrqlQueries = [{
           accountIds = [var.account_id]
-          query      = "FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE '%status%'"
+          query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND name LIKE '%status%'"
         }]
       })
     }
@@ -240,7 +254,7 @@ resource "newrelic_one_dashboard_raw" "security_base" {
       configuration = jsonencode({
         nrqlQueries = [{
           accountIds = [var.account_id]
-          query      = "FROM TransactionError SELECT count(*) WHERE appName = 'nr-awesome-groupware' FACET transactionName LIMIT 20"
+          query      = "FROM TransactionError SELECT count(*) WHERE appName = '{{appName}}' FACET transactionName LIMIT 20"
         }]
       })
     }
@@ -255,7 +269,7 @@ resource "newrelic_one_dashboard_raw" "security_base" {
       configuration = jsonencode({
         nrqlQueries = [{
           accountIds = [var.account_id]
-          query      = "FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE '%search%' TIMESERIES 1 minute"
+          query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND name LIKE '%search%' TIMESERIES 1 minute"
         }]
       })
     }
@@ -270,7 +284,7 @@ resource "newrelic_one_dashboard_raw" "security_base" {
       configuration = jsonencode({
         nrqlQueries = [{
           accountIds = [var.account_id]
-          query      = "FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE '%files/preview%' FACET response.statusCode"
+          query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND name LIKE '%files/preview%' FACET response.statusCode"
         }]
       })
     }
@@ -285,7 +299,7 @@ resource "newrelic_one_dashboard_raw" "security_base" {
       configuration = jsonencode({
         nrqlQueries = [{
           accountIds = [var.account_id]
-          query      = "FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND (name LIKE 'PUT %' OR name LIKE 'PATCH %') TIMESERIES 1 minute"
+          query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND (name LIKE 'PUT %' OR name LIKE 'PATCH %') TIMESERIES 1 minute"
         }]
       })
     }
@@ -300,7 +314,7 @@ resource "newrelic_one_dashboard_raw" "security_base" {
       configuration = jsonencode({
         nrqlQueries = [{
           accountIds = [var.account_id]
-          query      = "FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE 'POST %workflow/applications%' TIMESERIES 1 minute"
+          query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND name LIKE 'POST %workflow/applications%' TIMESERIES 1 minute"
         }]
       })
     }
