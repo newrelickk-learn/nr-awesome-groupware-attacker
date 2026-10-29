@@ -431,7 +431,7 @@ resource "newrelic_one_dashboard_raw" "security_lv2" {
       configuration = jsonencode({
         nrqlQueries = [{
           accountIds = [var.account_id]
-          query      = "FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' AND http.route LIKE '%login%' AND http.method = 'POST' AND response.statusCode >= 400 TIMESERIES 1 minute"
+          query      = "FROM SecuritySuspiciousRequest SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' AND threat.type = 'BruteforceAttempt' TIMESERIES 1 minute"
         }]
       })
     }
