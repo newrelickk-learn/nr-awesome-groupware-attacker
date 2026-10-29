@@ -64,7 +64,7 @@ create_rule() {
       --arg org "$ORG_ID" \
       --arg level "$progress_level" \
       --argjson acct "$ACCOUNT_ID" \
-      '{query: "mutation($name:String! $desc:String $query:String! $org:ID! $acct:Int! $level:String) { entityManagementCreateScorecardRule( scorecardRuleEntity: { name: $name description: $desc enabled: true runInterval: 60 progressLevel: $level nrqlEngine: { accounts: [$acct] query: $query } scope: { id: $org type: ORGANIZATION } } ) { entity { id name } } }", variables: {name: $name, desc: $desc, query: $query, org: $org, acct: $acct, level: $level}}'
+      '{query: "mutation($name:String! $desc:String $query:String! $org:ID! $acct:Int! $level:ID) { entityManagementCreateScorecardRule( scorecardRuleEntity: { name: $name description: $desc enabled: true runInterval: 60 progressLevel: $level nrqlEngine: { accounts: [$acct] query: $query } scope: { id: $org type: ORGANIZATION } } ) { entity { id name } } }", variables: {name: $name, desc: $desc, query: $query, org: $org, acct: $acct, level: $level}}'
     )")
   local id
   id=$(echo "$result" | jq -r '.data.entityManagementCreateScorecardRule.entity.id // empty')
