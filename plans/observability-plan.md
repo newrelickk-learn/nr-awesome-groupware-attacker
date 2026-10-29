@@ -178,7 +178,7 @@
 
 標準の `Transaction` / `TransactionError` のみ。カスタム属性なし。
 - `name`（正規化済みトランザクション名: `GET /users/{id}` 等）
-- `response.status`
+- `httpResponseCode`（文字列型。`response.status` は存在しないため注意）
 - `duration`
 - `request.uri` / `request.method`
 
@@ -226,12 +226,12 @@ Transaction にも `security.suspected_*` プレフィックスで同時付与�
 
 | 属性名 | 値の例 |
 |---|---|
-| `threat.type` | `SQLi` / `XSS` / `PathTraversal` |
-| `threat.param` | `q` / `path` |
-| `threat.value` | `' OR '1'='1` |
+| `threat.type` | `SQLi` / `XSS` / `PathTraversal` / `BruteforceAttempt` |
+| `threat.param` | `q` / `path` / `email` |
+| `threat.value` | `' OR '1'='1` / メールアドレス（BruteforceAttemptのみ平文） |
 | `client.ip` | `172.17.0.5` |
 | `user.id` / `user.email` | lv1と同じ |
-| `http.method` / `http.path` / `http.route` / `http.status` | lv1と同じ |
+| `http.method` / `http.path` / `http.route` / `http.status` / `uri` | lv1と同じ |
 
 #### `AbnormalPostShape`（CVE-2026-109618/109619 誘発試行）
 
@@ -243,6 +243,7 @@ Transaction にも `security.suspected_*` プレフィックスで同時付与�
 | `max_nest_depth` | `12` |
 | `has_upload_progress` | `true` |
 | `content_length` / `content_type` | 生値 |
+| `uri` / `http.path` / `http.route` | リクエスト先パス |
 
 ---
 
@@ -354,10 +355,10 @@ NRエージェントが自動収集する `Transaction` / `TransactionError` の
 
 | ウィジェット | NRQL | 目的 |
 |---|---|---|
-| 4xx/5xxエラーレート（時系列） | `FROM Transaction SELECT percentage(count(*), WHERE response.status >= 400) WHERE appName = 'nr-awesome-groupware' TIMESERIES 1 minute` | 攻撃によるエラースパイク |
+| 4xx/5xxエラーレート（時系列） | `FROM Transaction SELECT percentage(count(*), WHERE httpResponseCode >= '400') WHERE appName = 'nr-awesome-groupware' TIMESERIES 1 minute` | 攻撃によるエラースパイク |
 | レスポンスタイム（時系列） | `FROM Transaction SELECT average(duration) WHERE appName = 'nr-awesome-groupware' TIMESERIES 1 minute` | SQLiによるスロークエリ・負荷の増大 |
 | リクエスト総数（時系列） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' TIMESERIES 1 minute` | 攻撃スクリプト実行タイミングの把握 |
-| ステータスコード分布 | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' FACET response.status` | 403/404 集中（偵察）・500集中（SQLi/デシリアライゼーション）の把握 |
+| ステータスコード分布 | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' FACET httpResponseCode` | 403/404 集中（偵察）・500集中（SQLi/デシリアライゼーション）の把握 |
 
 #### Page 1-2: 偵察・ブルートフォース
 
@@ -388,9 +389,9 @@ baseでは送信元IPが取れないため「エンドポイントへの集中�
 
 | ウィジェット | NRQL | 目的 |
 |---|---|---|
-| 403/404 多発エンドポイント TOP20 | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND response.status IN (403, 404) FACET name LIMIT 20` | 偵察フェーズのパス総当たり痕跡 |
+| 403/404 多発エンドポイント TOP20 | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND httpResponseCode IN ('403', '404') FACET name LIMIT 20` | 偵察フェーズのパス総当たり痕跡 |
 | ログイン POST 件数（時系列） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE '%login%' AND request.method = 'POST' TIMESERIES 1 minute` | ブルートフォースの波形 |
-| ログイン失敗（4xx）件数（時系列） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE '%login%' AND response.status >= 400 TIMESERIES 1 minute` | 認証失敗の集中 |
+| ログイン失敗（4xx）件数（時系列） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE '%login%' AND httpResponseCode >= '400' TIMESERIES 1 minute` | 認証失敗の集中 |
 | /status アクセス件数 | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE '%status%'` | 情報露出エンドポイントへのアクセス（`00_recon.sh` Phase 0-4） |
 
 #### Page 1-3: 脆弱性攻撃の痕跡
@@ -431,7 +432,7 @@ baseではペイロード内容は見えないが、「どこに集中したか�
 |---|---|---|
 | エラー発生トランザクション TOP20 | `FROM TransactionError SELECT count(*) WHERE appName = 'nr-awesome-groupware' FACET transactionName LIMIT 20` | 攻撃が引き起こした例外の集計 |
 | /search/results アクセス（時系列） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE '%search%' TIMESERIES 1 minute` | SQLi試行頻度（`03_sqli.sh`） |
-| /files/preview アクセス | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE '%files/preview%' FACET response.status` | LFI試行（`06_lfi.sh`）。500はサーバーエラー誘発 |
+| /files/preview アクセス | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE '%files/preview%' FACET httpResponseCode` | LFI試行（`06_lfi.sh`）。500はサーバーエラー誘発 |
 | PUT/PATCH リクエスト（時系列） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND request.method IN ('PUT', 'PATCH') TIMESERIES 1 minute` | Mass Assignment試行（`09_mass_assign.sh`） |
 | /workflow/applications POST | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware' AND name LIKE '%workflow/applications%' AND request.method = 'POST' TIMESERIES 1 minute` | デシリアライゼーション試行（`10_deserialize.sh`） |
 
@@ -711,7 +712,7 @@ AppEventの `suspected_mitre_tactic` でフェーズを分類する。
 | 偵察 | `sensitive_info_exposure` 件数 | `FROM AppEvent SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_attack_type = 'sensitive_info_exposure'` |
 | 列挙 | `user_enumeration` タイムライン | `FROM AppEvent SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_attack_type = 'user_enumeration' TIMESERIES 1 minute` |
 | 列挙 | `honeytoken_triggered` ビルボード | `FROM AppEvent SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_attack_type = 'honeytoken_triggered'`（1件でも赤） |
-| 認証突破 | ログインPOST 失敗件数（時系列） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' AND http.route LIKE '%login%' AND http.method = 'POST' AND http.status >= 400 TIMESERIES 1 minute` |
+| 認証突破 | ブルートフォース試行件数（時系列） | `FROM SecuritySuspiciousRequest SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' AND threat.type = 'BruteforceAttempt' TIMESERIES 1 minute` |
 | 脆弱性攻撃 | MITRE タクティクス分布 | `FROM AppEvent SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' FACET suspected_mitre_tactic` |
 | 脆弱性攻撃 | OWASP カテゴリ分布 | `FROM AppEvent SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv2' FACET suspected_owasp_category` |
 | 権限昇格 | `mass_assignment` AppEvent テーブル | `FROM AppEvent SELECT suspected_attack_type, ip, uri WHERE appName = 'nr-awesome-groupware-ext-lv2' AND suspected_attack_type = 'mass_assignment'` |
@@ -742,7 +743,7 @@ lv1アラートはカスタム属性の「事実の記録」を複合条件で�
 | 13 | 未認証POST急増 | `FROM Transaction ... user.id = 'guest' AND http.method = 'POST' FACET http.route` | 5分で **20件**超 | 未認証POSTの連射はブルートフォース・SSRF試行の典型。ログイン以外のエンドポイントへの未認証POSTも捉える |
 | 14 | 攻撃ツールUser-Agent検知 | `FROM Transaction ... client.user_agent LIKE '%sqlmap%' OR '%ZAP%' OR '%nikto%' OR '%Nmap%'` | **1回**以上 | sqlmap/ZAP等の攻撃ツール固有UA。正常ブラウザでは絶対に出現しない |
 | 15 | URLパストラバーサル検知 | `FROM Transaction ... security.threat = 'path_traversal'` | **1回**以上 | `../` や `%2e%2e` を含むURL。正常リクエストでは発生しない |
-| 16 | Targeted ブルートフォース検知 | `FROM Transaction ... security.threat = 'bruteforce_attempt' FACET login.email_hash` | 5分で **10件**超 | 同一メールハッシュへの集中 → targeted attack。分散している場合は credential stuffing（件数増加で検知） |
+| 16 | Targeted ブルートフォース検知 | `FROM Transaction ... security.threat = 'bruteforce_attempt' FACET login.email_hash` | 5分で **10件**超 | 同一メールハッシュへの集中 → targeted attack。分散している場合は credential stuffing（件数増加で検知）。検知条件: `POST /login` でセッションにメール認証エラーが積まれた場合（Laravelの認証失敗は302リダイレクトのためHTTPステータスではなくセッションエラーで判定） |
 
 #### lv2専用（AppEvent / SecuritySuspiciousRequest / AbnormalPostShape）
 
