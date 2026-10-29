@@ -28,7 +28,7 @@ run_scan() {
         -r "$report_path" \
         -m 2 \
         -I \
-        -s \
+        -d \
         || true
     echo "[$(date -Iseconds)] ZAP Full Scan 完了: $target_url"
 }
