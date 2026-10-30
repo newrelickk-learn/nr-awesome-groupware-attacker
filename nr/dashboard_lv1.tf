@@ -51,7 +51,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT percentage(count(*), WHERE response.statusCode >= 400) WHERE appName = '{{appName}}' TIMESERIES 1 minute"
+        query      = "FROM Transaction SELECT percentage(count(*), WHERE response.statusCode >= 400) WHERE appName = {{appName}} TIMESERIES 1 minute"
       }
     }
 
@@ -63,7 +63,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT average(duration) WHERE appName = '{{appName}}' TIMESERIES 1 minute"
+        query      = "FROM Transaction SELECT average(duration) WHERE appName = {{appName}} TIMESERIES 1 minute"
       }
     }
 
@@ -75,7 +75,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' TIMESERIES 1 minute"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} TIMESERIES 1 minute"
       }
     }
 
@@ -87,7 +87,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' FACET response.statusCode"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} FACET response.statusCode"
       }
     }
   }
@@ -131,7 +131,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 4
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND response.statusCode IN (403, 404) FACET name LIMIT 20"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} AND response.statusCode IN (403, 404) FACET name LIMIT 20"
       }
     }
 
@@ -143,7 +143,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND name LIKE 'POST %login%' TIMESERIES 1 minute"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} AND name LIKE 'POST %login%' TIMESERIES 1 minute"
       }
     }
 
@@ -155,7 +155,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND name LIKE 'POST %login%' AND response.statusCode >= 400 TIMESERIES 1 minute"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} AND name LIKE 'POST %login%' AND response.statusCode >= 400 TIMESERIES 1 minute"
       }
     }
 
@@ -167,7 +167,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND name LIKE '%status%'"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} AND name LIKE '%status%'"
       }
     }
   }
@@ -218,7 +218,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 4
       nrql_query {
         account_id = var.account_id
-        query      = "FROM TransactionError SELECT count(*) WHERE appName = '{{appName}}' FACET transactionName LIMIT 20"
+        query      = "FROM TransactionError SELECT count(*) WHERE appName = {{appName}} FACET transactionName LIMIT 20"
       }
     }
 
@@ -230,7 +230,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND name LIKE '%search%' TIMESERIES 1 minute"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} AND name LIKE '%search%' TIMESERIES 1 minute"
       }
     }
 
@@ -242,7 +242,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND name LIKE '%files/preview%' FACET response.statusCode"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} AND name LIKE '%files/preview%' FACET response.statusCode"
       }
     }
 
@@ -254,7 +254,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND (name LIKE 'PUT %' OR name LIKE 'PATCH %') TIMESERIES 1 minute"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} AND (name LIKE 'PUT %' OR name LIKE 'PATCH %') TIMESERIES 1 minute"
       }
     }
 
@@ -266,7 +266,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND name LIKE 'POST %workflow/applications%' TIMESERIES 1 minute"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} AND name LIKE 'POST %workflow/applications%' TIMESERIES 1 minute"
       }
     }
   }
@@ -308,7 +308,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT percentage(count(*), WHERE user.id = 'guest') WHERE appName = '{{appName}}' TIMESERIES 1 minute"
+        query      = "FROM Transaction SELECT percentage(count(*), WHERE user.id = 'guest') WHERE appName = {{appName}} TIMESERIES 1 minute"
       }
     }
 
@@ -320,7 +320,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT percentage(count(*), WHERE response.statusCode >= 400) WHERE appName = '{{appName}}' TIMESERIES 1 minute"
+        query      = "FROM Transaction SELECT percentage(count(*), WHERE response.statusCode >= 400) WHERE appName = {{appName}} TIMESERIES 1 minute"
       }
     }
 
@@ -332,7 +332,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND http.method = 'POST' AND user.id = 'guest' FACET http.route TIMESERIES 1 minute"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} AND http.method = 'POST' AND user.id = 'guest' FACET http.route TIMESERIES 1 minute"
       }
     }
 
@@ -344,7 +344,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' FACET response.statusCode"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} FACET response.statusCode"
       }
     }
   }
@@ -390,7 +390,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND http.route = 'users/{user}' TIMESERIES 1 minute"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} AND http.route = 'users/{user}' TIMESERIES 1 minute"
       }
     }
 
@@ -402,7 +402,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND http.route = 'users/{user}' FACET user.id"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} AND http.route = 'users/{user}' FACET user.id"
       }
     }
 
@@ -414,7 +414,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND http.route LIKE '%login%' AND http.method = 'POST' FACET user.id TIMESERIES 1 minute"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} AND http.route LIKE '%login%' AND http.method = 'POST' FACET user.id TIMESERIES 1 minute"
       }
     }
 
@@ -426,7 +426,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT percentage(count(*), WHERE response.statusCode >= 400) WHERE appName = '{{appName}}' AND http.route LIKE '%login%' AND http.method = 'POST' TIMESERIES 1 minute"
+        query      = "FROM Transaction SELECT percentage(count(*), WHERE response.statusCode >= 400) WHERE appName = {{appName}} AND http.route LIKE '%login%' AND http.method = 'POST' TIMESERIES 1 minute"
       }
     }
   }
@@ -478,7 +478,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND http.route = 'search/results' FACET user.id TIMESERIES 1 minute"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} AND http.route = 'search/results' FACET user.id TIMESERIES 1 minute"
       }
     }
 
@@ -490,7 +490,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND http.route = 'files/preview' FACET response.statusCode, user.id"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} AND http.route = 'files/preview' FACET response.statusCode, user.id"
       }
     }
 
@@ -502,7 +502,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND http.method IN ('PUT', 'PATCH') FACET http.route, user.id"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} AND http.method IN ('PUT', 'PATCH') FACET http.route, user.id"
       }
     }
 
@@ -514,7 +514,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND http.route LIKE '%webhook%' FACET user.id, response.statusCode TIMESERIES 1 minute"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} AND http.route LIKE '%webhook%' FACET user.id, response.statusCode TIMESERIES 1 minute"
       }
     }
 
@@ -526,7 +526,7 @@ resource "newrelic_one_dashboard" "security_lv1" {
       height = 3
       nrql_query {
         account_id = var.account_id
-        query      = "FROM Transaction SELECT count(*) WHERE appName = '{{appName}}' AND http.route LIKE '%daily-reports%' FACET user.id, response.statusCode"
+        query      = "FROM Transaction SELECT count(*) WHERE appName = {{appName}} AND http.route LIKE '%daily-reports%' FACET user.id, response.statusCode"
       }
     }
   }
