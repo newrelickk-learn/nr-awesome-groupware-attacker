@@ -241,7 +241,7 @@ add_rule "$SC_COLL" \
   "advanced"
 
 # honeytoken_triggeredが直近1時間で0件なら正常
-# 理由: backup_admin@example.comは実運用で誰もアクセスしない
+# 理由: admin@example.comは実運用で誰もアクセスしないデコイアカウント（デフォルト認証情報未変更を模したハニートークン）
 add_rule "$SC_COLL" \
   "honeytoken_triggered = 0件/1時間" \
   "デコイアカウントへのアクセスを検知。1件でも攻撃者が列挙フェーズに達した確実なシグナル [OWASP A07 / MITRE T1078]" \

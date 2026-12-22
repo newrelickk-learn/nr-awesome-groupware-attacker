@@ -180,7 +180,7 @@ public function redirect(Request $request) {
 
 `GET /users` と `GET /users/{id}` が認証なしでアクセス可能。
 
-**ハニートークン**: `backup_admin@example.com` というアカウントが存在。
+**ハニートークン**: `admin@example.com` というアカウントが存在。
 `AuditUserAccessMiddleware` がこのユーザーへのアクセスを検知する。
 
 ---
@@ -219,7 +219,7 @@ public function redirect(Request $request) {
 **場所**: `app/Http/Middleware/AuditUserAccessMiddleware.php`（`/users/{id}` ルートに適用）
 
 - `user_enumeration` AppEvent（medium）: `/users/{id}` へのアクセス全件
-- `honeytoken_triggered` AppEvent（high）: `backup_admin@example.com` へのアクセス
+- `honeytoken_triggered` AppEvent（high）: `admin@example.com` へのアクセス
 
 ---
 
@@ -258,7 +258,7 @@ public function redirect(Request $request) {
 |---|---|---|---|
 | `sensitive_info_exposure` | medium | `StatusController` | `GET /status` アクセス |
 | `user_enumeration` | medium | `AuditUserAccessMiddleware` | `/users/{id}` アクセス |
-| `honeytoken_triggered` | high | `AuditUserAccessMiddleware` | `backup_admin` へのアクセス |
+| `honeytoken_triggered` | high | `AuditUserAccessMiddleware` | `admin@example.com` へのアクセス |
 | `sqli_success` | high | `SearchService` | 検索クエリが SQLi パターンにマッチ |
 | `idor` | medium | `DailyReportController` | 他ユーザーの日報参照 |
 | `path_traversal` | medium | `FileController` | `previewFile` のパスが LFI パターンにマッチ |

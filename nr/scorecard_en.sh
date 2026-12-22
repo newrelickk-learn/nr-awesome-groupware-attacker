@@ -233,7 +233,7 @@ add_rule "$SC_COLL" \
   "advanced"
 
 # Zero honeytoken triggers in 1 hour is healthy
-# Reason: backup_admin@example.com is a decoy account that no legitimate user accesses
+# Reason: admin@example.com is a decoy account (honeytokens simulating unchanged default credentials) that no legitimate user accesses
 add_rule "$SC_COLL" \
   "honeytoken_triggered = 0/1hr" \
   "Detect decoy account access. Even 1 hit confirms attacker reached enumeration phase [OWASP A07 / MITRE T1078]" \

@@ -19,7 +19,7 @@ RUN chmod +x ./attacks/*.sh
 COPY run-loop.sh ./
 RUN chmod +x ./run-loop.sh
 
-ENV ATTACKER_CREDS=user1@example.com:password
+ENV ATTACKER_CREDS=hanako.tanaka@email.demo.nrkk.technology:qwerty
 ENV INTERVAL_MINUTES=60
 ENV DELAY=1
 

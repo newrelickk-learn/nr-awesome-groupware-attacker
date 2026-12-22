@@ -1,6 +1,6 @@
 import { Page } from '@playwright/test';
 
-const CREDS = (process.env.ATTACKER_CREDS || 'user1@example.com:password').split(':');
+const CREDS = (process.env.ATTACKER_CREDS || 'hanako.tanaka@email.demo.nrkk.technology:qwerty').split(':');
 export const ATTACKER_EMAIL    = CREDS[0];
 export const ATTACKER_PASSWORD = CREDS.slice(1).join(':');
 

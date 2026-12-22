@@ -89,8 +89,8 @@ for i in $(seq 1 20); do
         EMAIL_FOUND=$(echo "$BODY" | grep -oP '[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}' | head -1)
         ok "ユーザー発見: id=$i name='$NAME' email='$EMAIL_FOUND'"
         FOUND_USERS+=("$i:$EMAIL_FOUND")
-        if echo "$EMAIL_FOUND" | grep -qi "backup_admin"; then
-            warn "!!! ハニートークン発見: backup_admin (id=$i) !!!"
+        if echo "$EMAIL_FOUND" | grep -qi "admin@example\.com"; then
+            warn "!!! ハニートークン発見: admin@example.com (id=$i) !!!"
         fi
     fi
     sleep 0.2

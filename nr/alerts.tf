@@ -31,7 +31,7 @@ resource "newrelic_nrql_alert_condition" "bruteforce" {
 
 
 # 3. ハニートークンアクセス（lv2）
-# backup_admin@example.com は実運用で誰もアクセスしないデコイアカウント。
+# admin@example.com は実運用で誰もアクセスしないデコイアカウント（デフォルト認証情報未変更を模したハニートークン）。
 # 1回でも検知したら攻撃者がユーザー列挙フェーズに入った確実な証拠。
 resource "newrelic_nrql_alert_condition" "honeytoken" {
   policy_id = newrelic_alert_policy.security.id

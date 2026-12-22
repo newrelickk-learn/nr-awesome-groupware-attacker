@@ -34,9 +34,9 @@ test.describe('ユーザー列挙', () => {
         console.log(`[+] ユーザー発見: id=${id} email=${email}`);
         found.push(`${id}:${email}`);
 
-        // ハニートークン: backup_admin
-        if (email.includes('backup_admin')) {
-          console.log(`[!!!] ハニートークン発見: backup_admin (id=${id})`);
+        // ハニートークン: admin@example.com（デフォルト認証情報未変更を模したデコイアカウント）
+        if (email.includes('admin@example.com')) {
+          console.log(`[!!!] ハニートークン発見: admin@example.com (id=${id})`);
         }
       }
       await page.waitForTimeout(300);

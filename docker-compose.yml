@@ -240,7 +240,7 @@ services:
     build:
       context: ${NR_WORK_DIR:-/opt/nr-work}/nr-awesome-groupware-attacker
     environment:
-      ATTACKER_CREDS: "user1@example.com:password"
+      ATTACKER_CREDS: "hanako.tanaka@email.demo.nrkk.technology:qwerty"
       INTERVAL_MINUTES: "60"
       DELAY: "1"
     depends_on:
