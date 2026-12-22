@@ -5,7 +5,7 @@
 
 source "$(dirname "$0")/common.sh"
 
-CREDS="${ATTACKER_CREDS:-user1@example.com:password}"
+CREDS="${ATTACKER_CREDS:-hanako.tanaka@email.demo.nrkk.technology:password}"
 # 入手済み認証情報があればそちらを優先
 if [ -f /tmp/found_creds.txt ] && [ -s /tmp/found_creds.txt ]; then
     CREDS=$(head -1 /tmp/found_creds.txt)

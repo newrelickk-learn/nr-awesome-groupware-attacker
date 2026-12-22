@@ -17,9 +17,12 @@ login() {
     local csrf
     csrf=$(curl -s -c "$COOKIE_JAR" -b "$COOKIE_JAR" "$BASE_URL/login" \
         | grep -oP 'name="_token" value="\K[^"]+' | head -1)
+    # -X POST を明示すると、-L のリダイレクト追従時もcurlがメソッドをPOSTのまま
+    # 変えず、GET専用の/dashboardへPOSTして405になる（呼び出し側の戻り値チェックを
+    # 壊す）。-d だけでPOSTを指定し、リダイレクト先ではGETに戻させる。
     curl -s -o /dev/null -w "%{http_code}" \
         -c "$COOKIE_JAR" -b "$COOKIE_JAR" \
-        -X POST "$BASE_URL/login" \
+        "$BASE_URL/login" \
         -d "email=${email}&password=${password}&_token=${csrf}" \
         -L
 }

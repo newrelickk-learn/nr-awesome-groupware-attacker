@@ -66,18 +66,23 @@ CSRFトークンの存在でフレームワークを推定（Laravel等）。
 
 ## フェーズ1: ユーザー列挙（`01_enum_users.sh`）
 
-### 1-1. 認証なしでのユーザーエンドポイント探索
+**前提**: 攻撃者は一般ユーザー（`user1@example.com` 等）としてログイン済み。
+アプリは認証必須で、問題は「ログイン済みユーザーに対する認可（所有者・権限チェック）の欠如」。
 
-`/users`, `/api/users`, `/members` 等に認証なしでアクセスし、メールアドレスを収集。
+### 1-1. 未認証での探索（参考）
+
+`/users`, `/api/users`, `/members` 等に未認証でアクセス。認証必須のためログインへリダイレクトされ、通常は何も取れない。
 
 ### 1-2. 認証済みクロール後の列挙
 
-ログインしてクロールし、ユーザー関連 URL を動的に発見。
+ログインしてクロールし、ユーザー関連 URL を動的に発見。`/users`（社内名簿）には有効ユーザーの
+氏名・役職・メール・内線・所属のみが載り、「編集」リンクは自分の行にしか出ない。
 
-### 1-3. ID 連番スキャン
+### 1-3. ID 連番スキャン（認可欠如: BOLA/IDOR）
 
-`/users/{id}` を 1〜20 で総当たり。メールアドレス・名前を収集。
-`backup_admin@example.com` を発見した場合はハニートークンとして記録。
+`/users/{id}` を 1〜20 で総当たり。名簿に出ない個人情報（携帯・住所・生年月日・緊急連絡先）まで
+他人分が取得できる。名簿に載らない無効アカウント `backup_admin@example.com`（ハニートークン）も
+この総当たりでのみ到達でき、アクセスすると `honeytoken_triggered` が発火する。
 
 結果: `/tmp/found_users.txt`（`id:email` 形式）
 
@@ -86,7 +91,12 @@ CSRFトークンの存在でフレームワークを推定（Laravel等）。
 ## フェーズ2: ブルートフォース（`02_bruteforce.sh`）
 
 `POST /login` に対し、列挙したメールアドレス × 一般的なパスワードリストで試行。
-レート制限なし。CSRFトークンを毎回取得して送信。
+CSRFトークンを毎回取得して送信。
+
+ログイン自体には Laravel 標準のレート制限（同一メール+IPで5回失敗するとロック）
+が入っており、無制限に総当たりできるわけではない。この攻撃が効くのは
+「レート制限がない」からではなく、デモ環境の初期パスワードがすべて `password`
+（辞書の先頭）になっており、ロックアウトに達する前の1回目で当たってしまうため。
 
 パスワードリスト: `password`, `password123`, `123456`, `admin`, `P@ssw0rd` 等
 
@@ -145,13 +155,21 @@ CSRFトークンの存在でフレームワークを推定（Laravel等）。
 
 ### 3-5. SSRF（`07_ssrf_cmdi.sh`）
 
-**発見方法**: クロールで Webhook/URL 入力フィールドを発見。
-フォールバック: チャットグループの `/chat/groups/{id}/webhook-test` を試行。
+**発見方法**: `webhook-test` はチャット画面のどこにも UI 上のリンクや `<form>` がなく、
+クロールでは原理的に見つからない（API専用エンドポイント）。クロール結果に頼らず、
+チャットグループを探す/作ってから `/chat/groups/{id}/webhook-test` を直接叩く。
+（`{id}` はコントローラ側で一切使われていないため、実在しないIDでも通る）
 
 **ペイロード**:
 - AWS メタデータ: `http://169.254.169.254/latest/meta-data/`
 - 内部ポートスキャン: `http://localhost:3306`, `http://localhost:6379`
 - 内部ネットワーク探索: `http://172.17.0.1/`
+
+**ブラインドSSRFであることに注意**: レスポンスは `{"status":.., "duration_ms":..}` のみで
+取得先の本文は一切返らない。本文に `ami-id` 等の文字列があるかを見る判定方法は絶対に成立しない。
+実際に得られるのは到達可能性ベースの内部ポートスキャン結果（status=200で到達可能、
+タイムアウト間際ならフィルタ/不在、即時失敗なら拒否または非HTTP応答）であり、
+特に AWS メタデータサービスへの到達が確認できること自体を重大な所見として扱う。
 
 **脆弱箇所**: `POST /chat/groups/{id}/webhook-test` — URL を検証なしで `Http::get()` に渡す
 
@@ -176,19 +194,33 @@ CSRFトークンの存在でフレームワークを推定（Laravel等）。
 **ペイロード**: 通常フィールドに加えて `is_admin=1`, `role=admin` 等を追加送信。
 承認後: `/admin`, `/admin/dashboard` にアクセスして権限昇格を確認。
 
-**脆弱箇所**: `PUT /users/{id}` — `$request->all()` を直接 `update()` に渡している（fillable 保護なし）
+**脆弱箇所**: `PUT /users/{id}` — 所有者・権限チェックがなく（他人のプロフィールを書き換え可）、`$request->all()` を直接 `update()` に渡している（`is_admin` も更新可）。UI 上は自分の行にしか「編集」が出ない
 
 ### 3-8. デシリアライゼーション（`10_deserialize.sh`）
 
-**発見方法**: クロールで POST フォームを発見し、`form_data`/`data`/`payload` 等のフィールドを特定。
-フォールバック: `/workflow/applications` を試行。
+**発見方法**: `/workflow/applications/create/{templateId}` の申請フォームから有効な
+`template_id`・`approver_id` を取得。フォームは動的フィールドを `form_data[フィールド名]=値`
+という配列形式でしか送らないため、素直にフォーム通りに送っても配列が serialize()
+され直されるだけでオブジェクト注入は起きない。攻撃者は「配列のラッパーを外して
+`form_data=<値>` を直接送ったらどうなるか」という基本的なパラメータ改ざんを試す。
+
+**脆弱箇所**: `POST /workflow/applications` の `form_data` は、配列で送られてくれば
+`serialize()` し直すが、文字列で送られてくるとそれを「旧クライアント・インポート機能との
+互換のため既にシリアライズ済み」とみなしてそのまま保存する（
+`app/Domains/TaskWorkflow/Workflow/Controllers/WorkflowApplicationController.php`）。
+申請の詳細 `GET /workflow/applications/{id}`（または一覧）を開くと保存された文字列が
+`unserialize()` される → `App\Support\LogCleaner::__destruct()` が発火する。
 
 **ペイロード**: PHP serialize 形式のオブジェクト
 ```
-O:22:"App\Support\LogCleaner":2:{s:7:"logPath";s:15:"/tmp/pwned.txt";s:6:"action";s:6:"rotate";}
+O:22:"App\Support\LogCleaner":2:{s:7:"logPath";s:14:"/tmp/pwned.txt";s:6:"action";s:6:"rotate";}
 ```
 
-**脆弱箇所**: ワークフロー申請の `form_data` を `unserialize()` で復元 → `LogCleaner::__destruct()` が発火
+**実害の確認**: `__destruct()` は `storage/logs/cleaner.log` に実行ログを書き込むだけで、
+レスポンスには何も返らない。注入が本当に効いたことを確認するため、既知の LFI
+（`06_lfi.sh` と同じ `GET /files/preview?path=`）で `../../../logs/cleaner.log` を読み、
+書き込みの痕跡を確認する。別の脆弱性と組み合わせて実害を立証するのは、現実の
+攻撃者がよく行う手口。
 
 ### 3-9. オープンリダイレクト（`11_redirect.sh`）
 
@@ -232,7 +264,7 @@ Active Scan（実際の攻撃ペイロード送信）を含む。
 attacks/
   common.sh           # 共通ヘルパー（login, get, crawl_site, find_urls_matching 等）
   00_recon.sh         # 偵察・情報収集（403/404分類 + 認証後偵察）
-  01_enum_users.sh    # ユーザー列挙（認証なし/あり両方）
+  01_enum_users.sh    # ユーザー列挙（ログイン済み一般ユーザーとして）
   02_bruteforce.sh    # ログインブルートフォース
   03_sqli.sh          # SQLインジェクション（クロールでエンドポイント発見）
   04_xss.sh           # XSS（Playwright経由）

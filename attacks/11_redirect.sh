@@ -28,7 +28,7 @@ sleep_delay
 
 # Step2: クロールでリダイレクト系URLを発見
 log "Step2: サイトをクロールしてリダイレクト系URLを発見..."
-CREDS="${ATTACKER_CREDS:-user1@example.com:password}"
+CREDS="${ATTACKER_CREDS:-hanako.tanaka@email.demo.nrkk.technology:password}"
 EMAIL_ADDR=$(echo "$CREDS" | cut -d: -f1)
 PASS=$(echo "$CREDS" | cut -d: -f2-)
 login "$EMAIL_ADDR" "$PASS" > /dev/null
