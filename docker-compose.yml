@@ -220,6 +220,7 @@ services:
     volumes:
       - zap_reports:/zap/wrk
       - ./zap-scan-loop.sh:/zap-scan-loop.sh:ro
+      - ./zap/rules.tsv:/zap/wrk/rules.tsv:ro
     command: ["bash", "/zap-scan-loop.sh"]
     depends_on:
       awesome-groupware:

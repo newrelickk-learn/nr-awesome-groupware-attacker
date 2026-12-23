@@ -39,7 +39,7 @@ run_scan() {
         -t "$target_url" \
         -r "$report_path" \
         -m 2 \
-        -I \
+        -c /zap/wrk/rules.tsv \
         || true
     echo "[$(date -Iseconds)] ZAP Full Scan 完了: $target_url"
 }
