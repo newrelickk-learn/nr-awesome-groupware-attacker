@@ -7,7 +7,7 @@ set -euo pipefail
 
 export BASE_URL="${BASE_URL:-http://awesome-groupware:8080}"
 export DELAY="${DELAY:-1}"
-export ATTACKER_CREDS="${ATTACKER_CREDS:-hanako.tanaka@email.demo.nrkk.technology:password}"
+export ATTACKER_CREDS="${ATTACKER_CREDS:-hanako.tanaka@email.demo.nrkk.technology:qwerty}"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PW_DIR="$(cd "$SCRIPT_DIR/../playwright" && pwd)"
