@@ -11,6 +11,8 @@ ZAP_PORT="${ZAP_PORT:-8090}"
 REPORT_DIR="${REPORT_DIR:-/tmp/zap-auth-report}"
 EMAIL="${SCAN_EMAIL:-hanako.tanaka@email.demo.nrkk.technology}"
 PASSWORD="${SCAN_PASSWORD:-qwerty}"
+MAX_SCAN_MINUTES="${MAX_SCAN_MINUTES:-10}"
+DOCKER_NETWORK="${DOCKER_NETWORK:-nr-awesome-groupware_default}"
 
 echo "=== 認証済みZAPスキャン ==="
 echo "対象: $APP_URL"
@@ -21,7 +23,7 @@ chmod 777 "$REPORT_DIR"
 # ZAPをデーモンモードで起動
 echo "[1/6] ZAP起動中..."
 docker run -d --name zap-auth-scanner \
-  --network nr-awesome-groupware_default \
+  --network "$DOCKER_NETWORK" \
   -v "$REPORT_DIR":/zap/wrk \
   ghcr.io/zaproxy/zaproxy:stable \
   zap.sh -daemon -port "$ZAP_PORT" -host 0.0.0.0 \
@@ -72,14 +74,24 @@ done
 URL_COUNT=$(curl -s "$ZAP_API/JSON/spider/view/results/?scanId=$SCAN_ID" | python3 -c "import sys,json; print(len(json.load(sys.stdin)['results']))")
 echo "スパイダー完了: ${URL_COUNT} URLs 発見"
 
-# アクティブスキャン
-echo "[4/6] アクティブスキャン実行中..."
+# アクティブスキャン（上限: MAX_SCAN_MINUTES 分）
+echo "[4/6] アクティブスキャン実行中（最大 ${MAX_SCAN_MINUTES} 分）..."
 ASCAN_ID=$(curl -s "$ZAP_API/JSON/ascan/action/scan/?url=${APP_URL}&contextId=${CTX}&userId=${USER}&recurse=true" \
   | python3 -c "import sys,json; print(json.load(sys.stdin)['scan'])")
 
-until [ "$(curl -s "$ZAP_API/JSON/ascan/view/status/?scanId=$ASCAN_ID" | python3 -c "import sys,json; print(json.load(sys.stdin)['status'])")" = "100" ]; do
+SCAN_START=$(date +%s)
+SCAN_LIMIT=$(( MAX_SCAN_MINUTES * 60 ))
+
+while true; do
   STATUS=$(curl -s "$ZAP_API/JSON/ascan/view/status/?scanId=$ASCAN_ID" | python3 -c "import sys,json; print(json.load(sys.stdin)['status'])")
   echo "  アクティブスキャン: ${STATUS}%"
+  [ "$STATUS" = "100" ] && break
+  ELAPSED=$(( $(date +%s) - SCAN_START ))
+  if [ "$ELAPSED" -ge "$SCAN_LIMIT" ]; then
+    echo "  タイムアウト（${MAX_SCAN_MINUTES}分経過）。スキャンを停止します..."
+    curl -s "$ZAP_API/JSON/ascan/action/stop/?scanId=$ASCAN_ID" > /dev/null
+    break
+  fi
   sleep 10
 done
 echo "アクティブスキャン完了"
