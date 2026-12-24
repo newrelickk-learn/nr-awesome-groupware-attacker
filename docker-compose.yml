@@ -217,9 +217,12 @@ services:
     environment:
       TARGET_URLS: "http://awesome-groupware http://awesome-groupware-ext-lv1 http://awesome-groupware-ext-lv2"
       ZAP_INTERVAL_SECONDS: "180"
+      SCAN_EMAIL: "hanako.tanaka@email.demo.nrkk.technology"
+      SCAN_PASSWORD: "qwerty"
     volumes:
       - zap_reports:/zap/wrk
       - ./zap-scan-loop.sh:/zap-scan-loop.sh:ro
+      - ./zap-hook-scan.sh:/zap-hook-scan.sh:ro
       - ./zap/rules.tsv:/zap/wrk/rules.tsv:ro
     command: ["bash", "/zap-scan-loop.sh"]
     depends_on:
