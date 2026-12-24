@@ -11,6 +11,7 @@ TARGET_URLS="${TARGET_URLS:-${TARGET_URL:-}}"
 ZAP_INTERVAL_SECONDS="${ZAP_INTERVAL_SECONDS:-180}"
 SCAN_EMAIL="${SCAN_EMAIL:-hanako.tanaka@email.demo.nrkk.technology}"
 SCAN_PASSWORD="${SCAN_PASSWORD:-qwerty}"
+SCAN_MAX_MINS="${SCAN_MAX_MINS:-10}"
 
 read -r -a TARGETS <<< "$TARGET_URLS"
 
@@ -62,7 +63,7 @@ run_authenticated_scan() {
     TARGET_URL="$target_url" \
     SCAN_EMAIL="$SCAN_EMAIL" \
     SCAN_PASSWORD="$SCAN_PASSWORD" \
-    SPIDER_MINS=5 \
+    SCAN_MAX_MINS="$SCAN_MAX_MINS" \
     bash /zap-hook-scan.sh
 }
 

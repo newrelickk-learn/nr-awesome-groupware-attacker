@@ -5,18 +5,20 @@
 # zap-scan-loop.sh から呼ばれることを想定しているが単独でも動作する。
 #
 # 環境変数:
-#   TARGET_URL   スキャン対象URL（必須）
-#   SCAN_EMAIL   ログインに使うメールアドレス（デフォルト: hanako.tanaka@...）
+#   TARGET_URL    スキャン対象URL（必須）
+#   SCAN_EMAIL    ログインに使うメールアドレス（デフォルト: hanako.tanaka@...）
 #   SCAN_PASSWORD ログインパスワード（デフォルト: qwerty）
-#   REPORT_PATH  レポート出力先（デフォルト: /zap/wrk/report_auth_<timestamp>.html）
-#   SPIDER_MINS  スパイダー実行時間（分）（デフォルト: 5）
+#   REPORT_PATH   レポート出力先（デフォルト: /zap/wrk/report_auth_<timestamp>.html）
+#   SCAN_MAX_MINS スキャン全体の上限時間（分）（デフォルト: 10）
+#                 スパイダーに MAX/2、アクティブスキャンに MAX 分を割り当てる
 
 set -euo pipefail
 
 TARGET_URL="${TARGET_URL:?TARGET_URL is required}"
 EMAIL="${SCAN_EMAIL:-hanako.tanaka@email.demo.nrkk.technology}"
 PASSWORD="${SCAN_PASSWORD:-qwerty}"
-SPIDER_MINS="${SPIDER_MINS:-5}"
+SCAN_MAX_MINS="${SCAN_MAX_MINS:-10}"
+SPIDER_MINS=$(( SCAN_MAX_MINS / 2 ))
 TIMESTAMP=$(date +%Y%m%dT%H%M%S)
 REPORT_PATH="${REPORT_PATH:-/zap/wrk/report_auth_${TIMESTAMP}.html}"
 
@@ -63,14 +65,15 @@ def zap_started(zap, target):
     print('[hook] Cookie replacer設定完了')
 HOOKEOF
 
-echo "[$(date -Iseconds)] 認証済みZAP Scan 開始: $TARGET_URL"
+echo "[$(date -Iseconds)] 認証済みZAP Scan 開始: $TARGET_URL (上限: ${SCAN_MAX_MINS}分, スパイダー: ${SPIDER_MINS}分)"
 zap-full-scan.py \
     -t "$TARGET_URL" \
     -r "$REPORT_PATH" \
     -m "$SPIDER_MINS" \
+    -T "$SCAN_MAX_MINS" \
     -c /zap/wrk/rules.tsv \
     --hook "$HOOK_PATH" \
-    -z "-config spider.maxDepth=10" \
+    -z "-config spider.maxDepth=10 -config ascan.maxScanDurationInMins=${SCAN_MAX_MINS}" \
     || true
 
 rm -f "$HOOK_PATH"

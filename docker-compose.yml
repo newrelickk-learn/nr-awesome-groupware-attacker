@@ -219,6 +219,7 @@ services:
       ZAP_INTERVAL_SECONDS: "180"
       SCAN_EMAIL: "hanako.tanaka@email.demo.nrkk.technology"
       SCAN_PASSWORD: "qwerty"
+      SCAN_MAX_MINS: "10"
     volumes:
       - zap_reports:/zap/wrk
       - ./zap-scan-loop.sh:/zap-scan-loop.sh:ro
