@@ -24,6 +24,7 @@ chmod 777 "$REPORT_DIR"
 echo "[1/6] ZAP起動中..."
 docker run -d --name zap-auth-scanner \
   --network "$DOCKER_NETWORK" \
+  -p "${ZAP_PORT}:${ZAP_PORT}" \
   -v "$REPORT_DIR":/zap/wrk \
   ghcr.io/zaproxy/zaproxy:stable \
   zap.sh -daemon -port "$ZAP_PORT" -host 0.0.0.0 \
