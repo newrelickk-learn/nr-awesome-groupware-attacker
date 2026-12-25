@@ -44,7 +44,7 @@ DB::select("SELECT id, title, body FROM bulletin_posts WHERE title LIKE '%{$quer
 
 ---
 
-### 1-2. IDOR（日報）
+### 1-2. BOLA（日報）
 
 **場所**: `app/Domains/DailyReport/Controllers/DailyReportController.php`
 
@@ -260,7 +260,7 @@ public function redirect(Request $request) {
 | `user_enumeration` | medium | `AuditUserAccessMiddleware` | `/users/{id}` アクセス |
 | `honeytoken_triggered` | high | `AuditUserAccessMiddleware` | `admin@example.com` へのアクセス |
 | `sqli_success` | high | `SearchService` | 検索クエリが SQLi パターンにマッチ |
-| `idor` | medium | `DailyReportController` | 他ユーザーの日報参照 |
+| `bola` | medium | `DailyReportController` | 他ユーザーの日報参照 |
 | `path_traversal` | medium | `FileController` | `previewFile` のパスが LFI パターンにマッチ |
 | `unrestricted_file_upload` | high | `FileController` | ファイルアップロード（拡張子問わず記録） |
 | `ssrf` | high | `ChatController` | webhook URL が SSRF パターンにマッチ |

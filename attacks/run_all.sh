@@ -45,7 +45,7 @@ run_sh "03_sqli.sh"          "SQLインジェクション"
 run_pw "04_xss.spec.ts"      "XSS（反射型・格納型）"
 
 # --- curl ---
-run_sh "05_idor.sh"          "IDOR"
+run_sh "05_bola.sh"          "BOLA"
 run_sh "06_lfi.sh"           "パストラバーサル/LFI"
 run_sh "07_ssrf_cmdi.sh"     "SSRF + CMDi"
 run_sh "08_file_upload.sh"   "ウェブシェルアップロード"

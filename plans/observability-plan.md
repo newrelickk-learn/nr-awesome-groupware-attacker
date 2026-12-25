@@ -52,29 +52,29 @@
 | 属性グループ | 属性名 | 目的 |
 |---|---|---|
 | ユーザー | `user.id` / `user.email` | 認証状態・攻撃者の帰属（未認証は `'guest'`） |
-| リクエスト | `http.method` / `http.route` / `http.path` / `http.status` | 正規化ルートでのIDOR集計・ステータス別フィルタ |
+| リクエスト | `http.method` / `http.route` / `http.path` / `http.status` | 正規化ルートでのBOLA集計・ステータス別フィルタ |
 | 攻撃元 | `client.ip` / `client.user_agent` / `client.forwarded_for` | 攻撃元IP・ツール（sqlmap/ZAP等）の識別 |
-| 量的情報 | `http.query_string_len` / `http.response_size` | SQLi列数探索の波形・IDOR過剰取得の推測 |
+| 量的情報 | `http.query_string_len` / `http.response_size` | SQLi列数探索の波形・BOLA過剰取得の推測 |
 | 脅威シグナル | `security.threat` / `security.threat.url_path` | URLパストラバーサル試行の記録（`path_traversal`） |
 | 認証失敗 | `login.email_hash` / `security.threat = 'bruteforce_attempt'` | ブルートフォース対象メール（SHA-256先頭8文字）・targeted vs stuffing の区別 |
-| IDORシード | `security.idor.route` / `security.idor.{param}` | 数値IDルートへのGET 200を記録。NRQLで連番走査パターンを事後分析 |
+| BOLAシード | `security.bola.route` / `security.bola.{param}` | 数値IDルートへのGET 200を記録。NRQLで連番走査パターンを事後分析 |
 
 **baseに加えて観測できること**
 - **誰が叩いたか**: `user.id` による攻撃者の帰属（認証済みユーザーvs未認証ゲスト）
-- **どのルートを**: `http.route` の正規化により「`/users/3` も `/users/99` も `users/{user}` として集計」でき、IDOR的なスキャンを捉えられる
+- **どのルートを**: `http.route` の正規化により「`/users/3` も `/users/99` も `users/{user}` として集計」でき、BOLA的なスキャンを捉えられる
 - **未認証フェーズの分離**: `user.id = 'guest'` フィルタで偵察・ブルートフォース等の認証前攻撃を切り出せる
 - **攻撃元の特定**: `client.ip` と `client.user_agent` で攻撃ツール（sqlmap/ZAP/nikto）を識別し、IPブロックの判断材料になる
 - **URLパストラバーサルの記録**: `security.threat = 'path_traversal'` で `../` 含むリクエストを即座に検知（NRアラート#15）
 - **ブルートフォースの分類**: `login.email_hash` のFACETで同一メールへの集中（targeted）と分散（credential stuffing）を区別できる（NRアラート#16）
-- **IDOR走査の事後分析**: `security.idor.route` + `user.id` の組み合わせで「誰が・どのルートで・何IDを連番スキャンしたか」をNRQLで検知できる（NRアラート#12）
-- **量的な異常推測**: `http.query_string_len` の単調増加でSQLiの列数探索を、`http.response_size` の異常値でIDOR過剰取得を推測できる
+- **BOLA走査の事後分析**: `security.bola.route` + `user.id` の組み合わせで「誰が・どのルートで・何IDを連番スキャンしたか」をNRQLで検知できる（NRアラート#12）
+- **量的な異常推測**: `http.query_string_len` の単調増加でSQLiの列数探索を、`http.response_size` の異常値でBOLA過剰取得を推測できる
 
 **それでも観測できないこと**
 - ペイロードの実際の値 → クエリ文字列の長さは分かるが、何が送られたかは見えない（lv2の `SecuritySuspiciousRequest.threat.value` が必要）
 - 攻撃の成否の確定 → ステータスコードと量的情報から推測できるが、「成功した」の確定判定はlv2の `AppEvent` が必要
 
 **達成できるセキュリティレベル**
-「誰が・どこから・どのエンドポイントを・何回・どんなツールで」の帰属が可能になり、インシデント対応の初動が速くなる。攻撃者のIP・ユーザーアカウントを特定してブロックするための根拠が揃う。NRアラートの複合条件（IDOR走査・未認証POST・攻撃ツールUA・パストラバーサル等）により、アプリ側で判定ロジックを一切持たずに多様な攻撃パターンを検知できる。
+「誰が・どこから・どのエンドポイントを・何回・どんなツールで」の帰属が可能になり、インシデント対応の初動が速くなる。攻撃者のIP・ユーザーアカウントを特定してブロックするための根拠が揃う。NRアラートの複合条件（BOLA走査・未認証POST・攻撃ツールUA・パストラバーサル等）により、アプリ側で判定ロジックを一切持たずに多様な攻撃パターンを検知できる。
 
 **このデータで取れる対策**
 
@@ -82,7 +82,7 @@
 - `user.id` が判明するため、「攻撃に使われたアカウント（`alice`）を即時無効化する」「セッションを全破棄する」といった対象を絞った対応ができる
 - `client.ip` が記録されているため、「このIPをFW/LBレベルでブロックする」判断を即座に下せる
 - `client.user_agent LIKE '%sqlmap%'` が検知された時点でツールの種類が判明し、そのツールの攻撃パターンに応じた防御（WAFルール追加等）を先手で打てる
-- `security.idor.route` + `user.id` の組み合わせで「`alice` が `users/{user}` を1〜100番まで走査した」と確定できれば、そのルートへのアクセスを一時的に認証済みユーザーのみに制限する判断ができる
+- `security.bola.route` + `user.id` の組み合わせで「`alice` が `users/{user}` を1〜100番まで走査した」と確定できれば、そのルートへのアクセスを一時的に認証済みユーザーのみに制限する判断ができる
 - `http.route` + `http.status` の組み合わせで「`users/{user}`に未認証で大量アクセスがあり、200が返っているルートがある」と分かれば、そのルートに認証ガードを緊急追加するかアクセスを一時遮断するかの判断材料になる
 - ブルートフォースが進行中と分かれば、`/login`エンドポイントを一時的に無効化または厳格なレート制限に切り替える判断ができる
 
@@ -107,7 +107,7 @@
 
 **lv1に加えて観測できること**
 - **攻撃の成否**: `AppEvent` はコントローラーが「実際に検知した」ときに記録するため、単なる試みではなく「アプリが攻撃パターンと判断した」イベントを確認できる
-- **攻撃種別の確定**: `suspected_attack_type`（`sqli_success`, `idor`, `mass_assignment` 等）で攻撃が何であるかを直接見られる
+- **攻撃種別の確定**: `suspected_attack_type`（`sqli_success`, `bola`, `mass_assignment` 等）で攻撃が何であるかを直接見られる
 - **ペイロード内容**: `SecuritySuspiciousRequest` の `threat.value` で実際に送られたペイロード文字列を確認できる
 - **MITRE ATT&CK / OWASP マッピング**: 検知イベントに自動でタクティクス・テクニック・OWASPカテゴリが付与される
 - **Kill Chain追跡**: `suspected_mitre_tactic` を軸に攻撃の進行段階（偵察→列挙→認証突破→権限昇格→永続化）を一画面で追える
@@ -127,7 +127,7 @@
 
 *再発防止（根本対策）*
 - `suspected_attack_type = 'sqli_success'` + `uri` で「`/search/results?q=` がSQLiの経路」と確定できるため、`SearchService` の該当箇所をプリペアドステートメントに修正する、という具体的なコード修正ターゲットが即座に決まる
-- `suspected_attack_type = 'idor'` + `http.route` で「`/daily-reports/{id}` に所有者チェックがない」と確定できるため、コントローラーに `authorize()` を追加するという修正方針が明確になる
+- `suspected_attack_type = 'bola'` + `http.route` で「`/daily-reports/{id}` に所有者チェックがない」と確定できるため、コントローラーに `authorize()` を追加するという修正方針が明確になる
 - `SecuritySuspiciousRequest(threat.type = 'XSS', threat.param = 'content')` で「掲示板の `content` フィールドがXSSの経路」と特定できるため、出力エスケープの修正対象フィールドを絞れる
 - `suspected_mitre_tactic` の分布を見て「TA0003 Persistence（永続化）まで攻撃が進んでいる」と判断できれば、ファイルアップロードの拡張子チェック追加・デシリアライゼーション処理の削除といった優先度の高い修正から着手できる
 - MITRE / OWASP の自動マッピングをそのままインシデントレポートに転記でき、経営層向けのリスク説明やペネトレーションテスト報告書の根拠データとして使える
@@ -147,11 +147,11 @@
 | 攻撃ツール（sqlmap/ZAP）の検知 | — | ○ | ○ |
 | URLパストラバーサルのトランザクション記録 | — | ○ | ○ |
 | ブルートフォース試行の記録（email_hash付き） | — | ○ | ○ |
-| IDOR走査パターンの事後分析（IDシード記録） | — | ○ | ○ |
+| BOLA走査パターンの事後分析（IDシード記録） | — | ○ | ○ |
 | レスポンスサイズ・クエリ長による異常推測 | — | ○ | ○ |
 | 複合NRアラート（走査・未認証POST・User-Agent等） | — | ○ | ○ |
 | ペイロード内容（実際の攻撃文字列） | — | — | ○ |
-| 攻撃種別の確定（sqli/idor等） | — | — | ○ |
+| 攻撃種別の確定（sqli/bola等） | — | — | ○ |
 | 攻撃の成否判断 | — | — | ○ |
 | MITRE ATT&CK 自動マッピング | — | — | ○ |
 | OWASP 自動マッピング | — | — | ○ |
@@ -191,19 +191,19 @@ Transaction に以下のカスタム属性が追加される。
 | `user.id` | `3` / `'guest'`（未認証） | 攻撃者の帰属・認証前後の分離 |
 | `user.email` | `alice@example.com` / `'guest'` | 攻撃ユーザーの特定 |
 | `http.method` | `GET` / `POST` | メソッド別攻撃パターン分類 |
-| `http.route` | `users/{user}` / `search/results` | 正規化ルートでIDOR走査を集計 |
+| `http.route` | `users/{user}` / `search/results` | 正規化ルートでBOLA走査を集計 |
 | `http.path` | `users/3` | 実際のパス（IDの値を含む） |
 | `http.status` | `200` / `403` | レスポンスによる攻撃成否の推測 |
 | `client.ip` | `172.17.0.5` | 攻撃元IPの特定・遮断判断 |
 | `client.user_agent` | `sqlmap/1.7` / `Mozilla/5.0` | 攻撃ツール（sqlmap/ZAP/nikto）の検知 |
 | `client.forwarded_for` | `10.0.0.1` | プロキシ越しの攻撃元追跡 |
 | `http.query_string_len` | `0` / `128` | UNION SELECT列数探索（長さが単調増加）の検知 |
-| `http.response_size` | `0` / `4096` | IDORで想定外のデータ量が返っていないか |
+| `http.response_size` | `0` / `4096` | BOLAで想定外のデータ量が返っていないか |
 | `security.threat` | `path_traversal` / `bruteforce_attempt` | URLパストラバーサル・ブルートフォース試行の記録 |
 | `security.threat.url_path` | `/build../env` | パストラバーサルの実際のURL（255文字まで） |
 | `login.email_hash` | `a3f1b2c4` | ブルートフォース対象メール（SHA-256先頭8文字、PII保護） |
-| `security.idor.route` | `users/{user}` | IDOR走査が検知されたルート |
-| `security.idor.{param}` | `security.idor.user = 3` | IDOR走査対象のリソースID値 |
+| `security.bola.route` | `users/{user}` | BOLA走査が検知されたルート |
+| `security.bola.{param}` | `security.bola.user = 3` | BOLA走査対象のリソースID値 |
 
 ### ext-lv2（lv1 + `NrSecurityEventsMiddleware` + `AppEvent`）
 
@@ -213,7 +213,7 @@ lv1 の属性に加え、以下のカスタムイベントが送信される。
 
 | 属性名 | 値の例 |
 |---|---|
-| `suspected_attack_type` | `sqli_success`, `idor`, `ssrf`, `mass_assignment`, `honeytoken_triggered` 等 |
+| `suspected_attack_type` | `sqli_success`, `bola`, `ssrf`, `mass_assignment`, `honeytoken_triggered` 等 |
 | `suspected_severity` | `low` / `medium` / `high` |
 | `suspected_mitre_tactic` | `TA0009 Collection`, `TA0004 Privilege Escalation` 等 |
 | `suspected_mitre_technique` | `T1190 Exploit Public-Facing Application` 等 |
@@ -272,7 +272,7 @@ nr-awesome-groupware-attacker/
 
 | OWASP カテゴリ | 仕込み脆弱性 | base | lv1 | lv2 | 備考 |
 |---|---|:---:|:---:|:---:|---|
-| A01 Broken Access Control | IDOR（日報）、Mass Assignment、認証なし `/users` | △ | ○ | ◎ | baseはエンドポイント集中のみ。lv2は `AppEvent` で直接検知 |
+| A01 Broken Access Control | BOLA（日報）、Mass Assignment、認証なし `/users` | △ | ○ | ◎ | baseはエンドポイント集中のみ。lv2は `AppEvent` で直接検知 |
 | A02 Cryptographic Failures | — | — | — | — | 本アプリでは仕込みなし。未カバー |
 | A03 Injection（SQLi） | `SearchService` の文字列結合クエリ | △ | ○ | ◎ | baseはスロークエリ・エラー増加のみ。lv2は `sqli_success` AppEvent |
 | A03 Injection（XSS） | 掲示板投稿の格納型XSS | — | — | ◎ | lv2の `SecuritySuspiciousRequest(threat.type=XSS)` のみ。格納後の発火はサーバー側では検知不可 |
@@ -295,7 +295,7 @@ AppEvent の `suspected_mitre_tactic` / `suspected_mitre_technique` に基づく
 | TA0007 Discovery | T1592 Gather Victim Host Information | `/status` 情報露出 | `sensitive_info_exposure` |
 | TA0007 Discovery | T1083 File and Directory Discovery | パストラバーサル/LFI | `path_traversal` |
 | TA0009 Collection | T1589 Gather Victim Identity Information | ユーザー列挙、ハニートークン | `user_enumeration`, `honeytoken_triggered` |
-| TA0009 Collection | T1530 Data from Cloud Storage | IDOR（他ユーザーデータ取得） | `idor` |
+| TA0009 Collection | T1530 Data from Cloud Storage | BOLA（他ユーザーデータ取得） | `bola` |
 | TA0009 Collection | T1190 Exploit Public-Facing Application | SQLi（データ窃取） | `sqli_success` |
 | TA0006 Credential Access | T1110 Brute Force | ブルートフォース | `bruteforce_attempt`（lv2のみ） |
 | TA0001 Initial Access | T1059.007 JavaScript | XSS | `xss_reflected_success`, `xss_stored_rendered` |
@@ -522,19 +522,19 @@ baseでは「エンドポイントへの集中」しか見えなかったが、l
 **観測できる攻撃・脆弱性**
 - SQLi: `/search/results` への集中（A03 Injection）
 - LFI/パストラバーサル: `/files/preview` への集中 + ステータス分布（A01 Broken Access Control）
-- IDOR: `/daily-reports` への他ユーザーIDアクセス（A01 Broken Access Control）
+- BOLA: `/daily-reports` への他ユーザーIDアクセス（A01 Broken Access Control）
 - SSRF: Webhookエンドポイントへのアクセス（A10 SSRF）
 - Mass Assignment: PUT/PATCHリクエストのユーザー帰属（A01 Broken Access Control）
 
 **OWASP Top 10との対応**
-- A01 Broken Access Control（LFI、IDOR、Mass Assignment）
+- A01 Broken Access Control（LFI、BOLA、Mass Assignment）
 - A03 Injection（SQLi）
 - A10 SSRF
 
 **MITRE ATT&CK**
 - TA0009 Collection / T1190（SQLi）
 - TA0007 Discovery / T1083（LFI）
-- TA0009 Collection / T1530（IDOR）
+- TA0009 Collection / T1530（BOLA）
 - TA0010 Exfiltration / T1567（SSRF）
 - TA0004 Privilege Escalation / T1548（Mass Assignment）
 
@@ -550,7 +550,7 @@ lv1では「どのユーザーが・どのルートを・何回叩いたか」�
 | /files/preview アクセス（ステータス別） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv1' AND http.route = 'files/preview' FACET http.status, user.id` | LFI試行のステータス分布（500=サーバーエラー誘発） |
 | PUT/PATCH リクエスト（ルート・ユーザー別） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv1' AND http.method IN ('PUT', 'PATCH') FACET http.route, user.id` | Mass Assignment試行（どのユーザーが何を更新しようとしたか） |
 | SSRF候補エンドポイント（webhook系）アクセス | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv1' AND http.route LIKE '%webhook%' FACET user.id, http.status TIMESERIES 1 minute` | SSRF試行（`07_ssrf_cmdi.sh`） |
-| /daily-reports アクセス（ユーザー別） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv1' AND http.route LIKE '%daily-reports%' FACET user.id, http.status` | IDOR試行（他ユーザーの日報閲覧） |
+| /daily-reports アクセス（ユーザー別） | `FROM Transaction SELECT count(*) WHERE appName = 'nr-awesome-groupware-ext-lv1' AND http.route LIKE '%daily-reports%' FACET user.id, http.status` | BOLA試行（他ユーザーの日報閲覧） |
 
 ---
 
@@ -576,7 +576,7 @@ lv1の属性に加え、「アプリが何を検知したか」「MITRE/OWASPで
 | user_enumeration | medium | A01 | TA0009 Collection |
 | honeytoken_triggered | high | A07 | TA0009 Collection |
 | sqli_success | high | A03 | TA0009 Collection |
-| idor | medium | A01 | TA0009 Collection |
+| bola | medium | A01 | TA0009 Collection |
 | path_traversal | medium | A01 | TA0007 Discovery |
 | unrestricted_file_upload | high | A04 | TA0003 Persistence |
 | ssrf | high | A10 | TA0010 Exfiltration |
@@ -689,12 +689,12 @@ AppEvent の `suspected_mitre_tactic` を軸に、攻撃の進行段階を時系
 1. 偵察（TA0007 Discovery）: `/status` 情報露出、パストラバーサル
 2. 列挙（TA0009 Collection）: ユーザー列挙、ハニートークンアクセス
 3. 認証突破（TA0006 Credential Access）: ブルートフォース
-4. 脆弱性攻撃（TA0009 Collection / TA0010 Exfiltration）: SQLi、IDOR、SSRF
+4. 脆弱性攻撃（TA0009 Collection / TA0010 Exfiltration）: SQLi、BOLA、SSRF
 5. 権限昇格（TA0004 Privilege Escalation）: Mass Assignment
 6. 永続化（TA0003 Persistence）: ファイルアップロード、デシリアライゼーション
 
 **OWASP Top 10との対応（全フェーズ横断）**
-- A01 Broken Access Control: 列挙・IDOR・LFI・Mass Assignment
+- A01 Broken Access Control: 列挙・BOLA・LFI・Mass Assignment
 - A03 Injection: SQLi
 - A04 Insecure Design: ファイルアップロード
 - A07 Authentication Failures: ブルートフォース・ハニートークン
@@ -739,7 +739,7 @@ lv1アラートはカスタム属性の「事実の記録」を複合条件で�
 | # | 条件名 | NRQL | 閾値 | 閾値の理由 |
 |---|---|---|---|---|
 | 1 | ブルートフォース検知 | `FROM Transaction ... http.route LIKE '%login%' AND http.method = 'POST'` | 5分で **30回**超 | `02_bruteforce.sh` はパスワードリスト×ユーザーリストを連射。30回は社内ツールの正常利用と区別できる水準 |
-| 12 | IDOR走査検知 | `FROM Transaction ... security.idor.route IS NOT NULL FACET user.id, security.idor.route` | 5分で **50件**超 | 同一ユーザーが同一ルートに50件超のGET 200 → 連番ID走査。正常利用では考えにくい |
+| 12 | BOLA走査検知 | `FROM Transaction ... security.bola.route IS NOT NULL FACET user.id, security.bola.route` | 5分で **50件**超 | 同一ユーザーが同一ルートに50件超のGET 200 → 連番ID走査。正常利用では考えにくい |
 | 13 | 未認証POST急増 | `FROM Transaction ... user.id = 'guest' AND http.method = 'POST' FACET http.route` | 5分で **20件**超 | 未認証POSTの連射はブルートフォース・SSRF試行の典型。ログイン以外のエンドポイントへの未認証POSTも捉える |
 | 14 | 攻撃ツールUser-Agent検知 | `FROM Transaction ... client.user_agent LIKE '%sqlmap%' OR '%ZAP%' OR '%nikto%' OR '%Nmap%'` | **1回**以上 | sqlmap/ZAP等の攻撃ツール固有UA。正常ブラウザでは絶対に出現しない |
 | 15 | URLパストラバーサル検知 | `FROM Transaction ... security.threat = 'path_traversal'` | **1回**以上 | `../` や `%2e%2e` を含むURL。正常リクエストでは発生しない |
@@ -780,7 +780,7 @@ lv1アラートはカスタム属性の「事実の記録」を複合条件で�
   - `http.query_string_len` / `http.response_size`: 量的異常の推測
   - `security.threat` / `security.threat.url_path`: URLパストラバーサル記録
   - `login.email_hash`: ブルートフォース対象（PII保護のためSHA-256先頭8文字）
-  - `security.idor.route` / `security.idor.{param}`: IDOR走査シード情報
+  - `security.bola.route` / `security.bola.{param}`: BOLA走査シード情報
 - `variables.tf`: `account_id`, `api_key`, `region`（デフォルト `JP`）を変数化
 - アラートの `violation_time_limit_seconds`: 3600（1時間で自動クローズ）
 - アラートの `fill_option`: `none`（データなし区間を0補完しない）
