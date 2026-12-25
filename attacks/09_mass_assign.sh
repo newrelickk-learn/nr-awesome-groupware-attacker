@@ -88,7 +88,7 @@ PRIVILEGE_FIELDS=(
     "privilege=high"
 )
 
-for endpoint in $(printf '%s\n' "${UPDATE_ENDPOINTS[@]}" | sort -u | head -5); do
+for endpoint in $(printf '%s\n' "${UPDATE_ENDPOINTS[@]}" | awk '!seen[$0]++' | head -5); do
     log "対象: $endpoint"
 
     # フォームの既存フィールドを観察
