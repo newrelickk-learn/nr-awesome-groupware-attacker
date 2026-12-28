@@ -21,8 +21,9 @@ echo "=== Deploying config ==="
 mkdir -p /etc/nrdot-collector
 cp "$SCRIPT_DIR/otel-config.yml" /etc/nrdot-collector/mysql-config.yml
 
+# .envから読み取り（user-data実行時もSSM経由で生成済みの.envを参照）
 DB_USERNAME=$(grep ^DB_USERNAME "$COMPOSE_DIR/.env" | cut -d= -f2)
-DB_PASSWORD=$(grep ^DB_PASSWORD "$COMPOSE_DIR/.env" | cut -d= -f2)
+DB_PASSWORD=$(grep ^DB_PASSWORD "$COMPOSE_DIR/.env" | head -1 | cut -d= -f2)
 NEW_RELIC_LICENSE_KEY=$(grep ^NEW_RELIC_LICENSE_KEY "$COMPOSE_DIR/.env" | cut -d= -f2)
 
 cat > /etc/nrdot-collector/env.conf << EOF
