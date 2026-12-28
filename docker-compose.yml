@@ -262,7 +262,7 @@ services:
   # ---- NRDOT: MySQL DB360用メトリクス収集 ----
   nrdot:
     container_name: nr-awesome-groupware-nrdot
-    image: otel/opentelemetry-collector-contrib:latest
+    image: newrelic/nrdot-collector-host:latest
     command: ["--config=/etc/nrdot/otel-config.yml"]
     environment:
       NEW_RELIC_LICENSE_KEY: ${NEW_RELIC_LICENSE_KEY}

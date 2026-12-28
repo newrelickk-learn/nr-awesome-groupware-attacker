@@ -1,5 +1,5 @@
 receivers:
-  mysql/base:
+  nrmysql/base:
     endpoint: db-base:3306
     username: ${env:DB_USERNAME}
     password: ${env:DB_PASSWORD}
@@ -8,7 +8,7 @@ receivers:
       enabled: true
       explain_mode: procedure
 
-  mysql/ext-lv1:
+  nrmysql/ext-lv1:
     endpoint: db-ext-lv1:3306
     username: ${env:DB_USERNAME}
     password: ${env:DB_PASSWORD}
@@ -17,7 +17,7 @@ receivers:
       enabled: true
       explain_mode: procedure
 
-  mysql/ext-lv2:
+  nrmysql/ext-lv2:
     endpoint: db-ext-lv2:3306
     username: ${env:DB_USERNAME}
     password: ${env:DB_PASSWORD}
@@ -63,14 +63,14 @@ exporters:
 service:
   pipelines:
     metrics/db-base:
-      receivers: [mysql/base]
+      receivers: [nrmysql/base]
       processors: [resource/db-base]
       exporters: [otlphttp/newrelic]
     metrics/db-ext-lv1:
-      receivers: [mysql/ext-lv1]
+      receivers: [nrmysql/ext-lv1]
       processors: [resource/db-ext-lv1]
       exporters: [otlphttp/newrelic]
     metrics/db-ext-lv2:
-      receivers: [mysql/ext-lv2]
+      receivers: [nrmysql/ext-lv2]
       processors: [resource/db-ext-lv2]
       exporters: [otlphttp/newrelic]
