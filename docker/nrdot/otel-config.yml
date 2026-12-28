@@ -4,85 +4,6 @@ receivers:
     username: ${env:DB_USERNAME}
     password: ${env:DB_PASSWORD}
     collection_interval: 60s
-    metrics:
-      mysql.buffer_pool.data_pages:
-        enabled: true
-      mysql.buffer_pool.limit:
-        enabled: true
-      mysql.buffer_pool.operations:
-        enabled: true
-      mysql.buffer_pool.page_flushes:
-        enabled: true
-      mysql.buffer_pool.pages:
-        enabled: true
-      mysql.buffer_pool.usage:
-        enabled: true
-      mysql.client.errors:
-        enabled: true
-      mysql.commands:
-        enabled: true
-      mysql.connection.count:
-        enabled: true
-      mysql.connection.errors:
-        enabled: true
-      mysql.double_writes:
-        enabled: true
-      mysql.handlers:
-        enabled: true
-      mysql.index.io.wait.count:
-        enabled: true
-      mysql.index.io.wait.time:
-        enabled: true
-      mysql.joins:
-        enabled: true
-      mysql.locks:
-        enabled: true
-      mysql.log_operations:
-        enabled: true
-      mysql.mysqlx_connections:
-        enabled: true
-      mysql.opened_resources:
-        enabled: true
-      mysql.operations:
-        enabled: true
-      mysql.page_operations:
-        enabled: true
-      mysql.query.client.count:
-        enabled: true
-      mysql.query.count:
-        enabled: true
-      mysql.query.slow.count:
-        enabled: true
-      mysql.replica.sql_delay:
-        enabled: true
-      mysql.replica.time_behind_source:
-        enabled: true
-      mysql.row_locks:
-        enabled: true
-      mysql.row_operations:
-        enabled: true
-      mysql.sorts:
-        enabled: true
-      mysql.table.io.wait.count:
-        enabled: true
-      mysql.table.io.wait.time:
-        enabled: true
-      mysql.table.lock_wait.read.count:
-        enabled: true
-      mysql.table.lock_wait.read.time:
-        enabled: true
-      mysql.table.lock_wait.write.count:
-        enabled: true
-      mysql.table.lock_wait.write.time:
-        enabled: true
-      mysql.table_open_cache:
-        enabled: true
-      mysql.thread.count:
-        enabled: true
-      mysql.tmp_resources:
-        enabled: true
-      mysql.uptime:
-        enabled: true
 
   mysql/ext-lv1:
     endpoint: db-ext-lv1:3306
@@ -97,14 +18,6 @@ receivers:
     collection_interval: 60s
 
 processors:
-  # ホストメトリクスは収集しない（DB360用途のみ）
-  filter/db_only:
-    metrics:
-      include:
-        match_type: regexp
-        metric_names:
-          - ^mysql\..*
-
   resource/db-base:
     attributes:
       - key: db.instance
@@ -142,13 +55,13 @@ service:
   pipelines:
     metrics/db-base:
       receivers: [mysql/base]
-      processors: [filter/db_only, resource/db-base]
+      processors: [resource/db-base]
       exporters: [otlphttp/newrelic]
     metrics/db-ext-lv1:
       receivers: [mysql/ext-lv1]
-      processors: [filter/db_only, resource/db-ext-lv1]
+      processors: [resource/db-ext-lv1]
       exporters: [otlphttp/newrelic]
     metrics/db-ext-lv2:
       receivers: [mysql/ext-lv2]
-      processors: [filter/db_only, resource/db-ext-lv2]
+      processors: [resource/db-ext-lv2]
       exporters: [otlphttp/newrelic]
