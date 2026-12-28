@@ -4,18 +4,27 @@ receivers:
     username: ${env:DB_USERNAME}
     password: ${env:DB_PASSWORD}
     collection_interval: 60s
+    query_sample:
+      enabled: true
+      explain_mode: procedure
 
   mysql/ext-lv1:
     endpoint: db-ext-lv1:3306
     username: ${env:DB_USERNAME}
     password: ${env:DB_PASSWORD}
     collection_interval: 60s
+    query_sample:
+      enabled: true
+      explain_mode: procedure
 
   mysql/ext-lv2:
     endpoint: db-ext-lv2:3306
     username: ${env:DB_USERNAME}
     password: ${env:DB_PASSWORD}
     collection_interval: 60s
+    query_sample:
+      enabled: true
+      explain_mode: procedure
 
 processors:
   resource/db-base:
