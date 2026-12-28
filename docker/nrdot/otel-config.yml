@@ -1,32 +1,126 @@
 receivers:
   nrmysql/base:
-    endpoint: db-base:3306
-    username: ${env:DB_USERNAME}
-    password: ${env:DB_PASSWORD}
+    endpoint: "localhost:13306"
+    transport: tcp
+    username: "${env:DB_USERNAME}"
+    password: "${env:DB_PASSWORD}"
+    allownativepasswords: true
     collection_interval: 60s
-    query_sample:
-      enabled: true
-      explain_mode: procedure
+    initial_delay: 1s
+    explain_mode: procedure
+    statement_events:
+      digest_text_limit: 4096
+      time_limit: 24h
+      limit: 500
+    query_sample_collection:
+      max_rows_per_query: 100
+    top_query_collection:
+      lookback_time: 60
+      max_query_sample_count: 5000
+      top_query_count: 200
+      collection_interval: 60s
+      query_plan_cache_size: 1000
+      query_plan_cache_ttl: 1h
+    events:
+      db.server.querysample:
+        enabled: true
+      db.server.topquery:
+        enabled: true
+      db.server.queryplan:
+        enabled: true
+    resource_attributes:
+      db.system.version:
+        enabled: true
+    metrics:
+      mysql.query.count:
+        enabled: true
+      mysql.query.slow.count:
+        enabled: true
+      mysql.commands:
+        enabled: true
 
   nrmysql/ext-lv1:
-    endpoint: db-ext-lv1:3306
-    username: ${env:DB_USERNAME}
-    password: ${env:DB_PASSWORD}
+    endpoint: "localhost:13307"
+    transport: tcp
+    username: "${env:DB_USERNAME}"
+    password: "${env:DB_PASSWORD}"
+    allownativepasswords: true
     collection_interval: 60s
-    query_sample:
-      enabled: true
-      explain_mode: procedure
+    initial_delay: 1s
+    explain_mode: procedure
+    statement_events:
+      digest_text_limit: 4096
+      time_limit: 24h
+      limit: 500
+    query_sample_collection:
+      max_rows_per_query: 100
+    top_query_collection:
+      lookback_time: 60
+      max_query_sample_count: 5000
+      top_query_count: 200
+      collection_interval: 60s
+      query_plan_cache_size: 1000
+      query_plan_cache_ttl: 1h
+    events:
+      db.server.querysample:
+        enabled: true
+      db.server.topquery:
+        enabled: true
+      db.server.queryplan:
+        enabled: true
+    resource_attributes:
+      db.system.version:
+        enabled: true
+    metrics:
+      mysql.query.count:
+        enabled: true
+      mysql.query.slow.count:
+        enabled: true
+      mysql.commands:
+        enabled: true
 
   nrmysql/ext-lv2:
-    endpoint: db-ext-lv2:3306
-    username: ${env:DB_USERNAME}
-    password: ${env:DB_PASSWORD}
+    endpoint: "localhost:13308"
+    transport: tcp
+    username: "${env:DB_USERNAME}"
+    password: "${env:DB_PASSWORD}"
+    allownativepasswords: true
     collection_interval: 60s
-    query_sample:
-      enabled: true
-      explain_mode: procedure
+    initial_delay: 1s
+    explain_mode: procedure
+    statement_events:
+      digest_text_limit: 4096
+      time_limit: 24h
+      limit: 500
+    query_sample_collection:
+      max_rows_per_query: 100
+    top_query_collection:
+      lookback_time: 60
+      max_query_sample_count: 5000
+      top_query_count: 200
+      collection_interval: 60s
+      query_plan_cache_size: 1000
+      query_plan_cache_ttl: 1h
+    events:
+      db.server.querysample:
+        enabled: true
+      db.server.topquery:
+        enabled: true
+      db.server.queryplan:
+        enabled: true
+    resource_attributes:
+      db.system.version:
+        enabled: true
+    metrics:
+      mysql.query.count:
+        enabled: true
+      mysql.query.slow.count:
+        enabled: true
+      mysql.commands:
+        enabled: true
 
 processors:
+  batch:
   resource/db-base:
     attributes:
       - key: db.instance
@@ -35,7 +129,6 @@ processors:
       - key: service.name
         value: nr-awesome-groupware-db
         action: upsert
-
   resource/db-ext-lv1:
     attributes:
       - key: db.instance
@@ -44,7 +137,6 @@ processors:
       - key: service.name
         value: nr-awesome-groupware-db-ext-lv1
         action: upsert
-
   resource/db-ext-lv2:
     attributes:
       - key: db.instance
@@ -55,22 +147,40 @@ processors:
         action: upsert
 
 exporters:
-  otlphttp/newrelic:
-    endpoint: https://otlp.jp.nr-data.net
+  otlp/newrelic:
+    endpoint: "otlp.jp.nr-data.net:4317"
     headers:
-      api-key: ${env:NEW_RELIC_LICENSE_KEY}
+      api-key: "${env:NEW_RELIC_LICENSE_KEY}"
+    compression: gzip
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 30s
+      max_elapsed_time: 300s
 
 service:
   pipelines:
     metrics/db-base:
       receivers: [nrmysql/base]
-      processors: [resource/db-base]
-      exporters: [otlphttp/newrelic]
+      processors: [batch, resource/db-base]
+      exporters: [otlp/newrelic]
     metrics/db-ext-lv1:
       receivers: [nrmysql/ext-lv1]
-      processors: [resource/db-ext-lv1]
-      exporters: [otlphttp/newrelic]
+      processors: [batch, resource/db-ext-lv1]
+      exporters: [otlp/newrelic]
     metrics/db-ext-lv2:
       receivers: [nrmysql/ext-lv2]
-      processors: [resource/db-ext-lv2]
-      exporters: [otlphttp/newrelic]
+      processors: [batch, resource/db-ext-lv2]
+      exporters: [otlp/newrelic]
+    logs/db-base:
+      receivers: [nrmysql/base]
+      processors: [batch, resource/db-base]
+      exporters: [otlp/newrelic]
+    logs/db-ext-lv1:
+      receivers: [nrmysql/ext-lv1]
+      processors: [batch, resource/db-ext-lv1]
+      exporters: [otlp/newrelic]
+    logs/db-ext-lv2:
+      receivers: [nrmysql/ext-lv2]
+      processors: [batch, resource/db-ext-lv2]
+      exporters: [otlp/newrelic]

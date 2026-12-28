@@ -9,6 +9,8 @@ services:
       MYSQL_DATABASE: groupware
       MYSQL_USER: ${DB_USERNAME}
       MYSQL_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "13306:3306"
     volumes:
       - db_base_data:/var/lib/mysql
     networks:
@@ -24,6 +26,8 @@ services:
       MYSQL_DATABASE: groupware_ext_lv1
       MYSQL_USER: ${DB_USERNAME}
       MYSQL_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "13307:3306"
     volumes:
       - db_lv1_data:/var/lib/mysql
     networks:
@@ -39,6 +43,8 @@ services:
       MYSQL_DATABASE: groupware_ext_lv2
       MYSQL_USER: ${DB_USERNAME}
       MYSQL_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "13308:3306"
     volumes:
       - db_lv2_data:/var/lib/mysql
     networks:
@@ -255,25 +261,6 @@ services:
       - awesome-groupware
       - awesome-groupware-ext-lv1
       - awesome-groupware-ext-lv2
-    networks:
-      - app-net
-    restart: unless-stopped
-
-  # ---- NRDOT: MySQL DB360用メトリクス収集 ----
-  nrdot:
-    container_name: nr-awesome-groupware-nrdot
-    image: newrelic/nrdot-collector-host:latest
-    command: ["--config=/etc/nrdot/otel-config.yml"]
-    environment:
-      NEW_RELIC_LICENSE_KEY: ${NEW_RELIC_LICENSE_KEY}
-      DB_USERNAME: ${DB_USERNAME}
-      DB_PASSWORD: ${DB_PASSWORD}
-    volumes:
-      - ./docker/nrdot/otel-config.yml:/etc/nrdot/otel-config.yml:ro
-    depends_on:
-      - db-base
-      - db-ext-lv1
-      - db-ext-lv2
     networks:
       - app-net
     restart: unless-stopped
