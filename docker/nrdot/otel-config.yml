@@ -111,8 +111,8 @@ processors:
         action: upsert
 
 exporters:
-  otlp/newrelic:
-    endpoint: "otlp.jp.nr-data.net:4317"
+  otlphttp/newrelic:
+    endpoint: "https://otlp.jp.nr-data.net"
     headers:
       api-key: "${env:NEW_RELIC_LICENSE_KEY}"
     compression: gzip
@@ -127,24 +127,24 @@ service:
     metrics/db-base:
       receivers: [nrmysql/base]
       processors: [batch, resource/db-base]
-      exporters: [otlp/newrelic]
+      exporters: [otlphttp/newrelic]
     metrics/db-ext-lv1:
       receivers: [nrmysql/ext-lv1]
       processors: [batch, resource/db-ext-lv1]
-      exporters: [otlp/newrelic]
+      exporters: [otlphttp/newrelic]
     metrics/db-ext-lv2:
       receivers: [nrmysql/ext-lv2]
       processors: [batch, resource/db-ext-lv2]
-      exporters: [otlp/newrelic]
+      exporters: [otlphttp/newrelic]
     logs/db-base:
       receivers: [nrmysql/base]
       processors: [batch, resource/db-base]
-      exporters: [otlp/newrelic]
+      exporters: [otlphttp/newrelic]
     logs/db-ext-lv1:
       receivers: [nrmysql/ext-lv1]
       processors: [batch, resource/db-ext-lv1]
-      exporters: [otlp/newrelic]
+      exporters: [otlphttp/newrelic]
     logs/db-ext-lv2:
       receivers: [nrmysql/ext-lv2]
       processors: [batch, resource/db-ext-lv2]
-      exporters: [otlp/newrelic]
+      exporters: [otlphttp/newrelic]
