@@ -5,11 +5,11 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 COMPOSE_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-COLLECTOR_VERSION="1.10.0"
+COLLECTOR_VERSION="2.13.0"
 COLLECTOR_ARCH="amd64"
 
 echo "=== Downloading NRDOT Collector v${COLLECTOR_VERSION} ==="
-curl -L "https://github.com/newrelic/nrdot-collector-releases/releases/download/${COLLECTOR_VERSION}/nrdot-collector-${COLLECTOR_VERSION}-linux-${COLLECTOR_ARCH}.deb" \
+curl -fsSL "https://github.com/newrelic/nrdot-collector-releases/releases/download/${COLLECTOR_VERSION}/nrdot-collector_${COLLECTOR_VERSION}_linux_${COLLECTOR_ARCH}.deb" \
   -o /tmp/nrdot-collector.deb
 
 echo "=== Installing NRDOT Collector ==="
