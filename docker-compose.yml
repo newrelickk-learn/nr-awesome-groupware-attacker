@@ -256,6 +256,48 @@ services:
       - app-net
     restart: unless-stopped
 
+  # ---- NRDOT: MySQL DB360用メトリクス収集 ----
+  nrdot:
+    container_name: nr-awesome-groupware-nrdot
+    image: newrelic/nrdot:latest
+    command: ["--config=/etc/nrdot/otel-config.yml"]
+    environment:
+      NEW_RELIC_LICENSE_KEY: ${NEW_RELIC_LICENSE_KEY}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ./docker/nrdot/otel-config.yml:/etc/nrdot/otel-config.yml:ro
+    depends_on:
+      - db-base
+      - db-ext-lv1
+      - db-ext-lv2
+    networks:
+      - app-net
+    restart: unless-stopped
+
+  # ---- newrelic-infra: nginx OHI ----
+  newrelic-infra:
+    container_name: nr-awesome-groupware-newrelic-infra
+    image: newrelic/infrastructure-bundle:latest
+    cap_add:
+      - SYS_PTRACE
+    privileged: true
+    pid: host
+    network_mode: host
+    environment:
+      NRIA_LICENSE_KEY: ${NEW_RELIC_LICENSE_KEY}
+      NRIA_DISPLAY_NAME: nr-awesome-groupware-host
+      NRIA_PASSTHROUGH_ENVIRONMENT: "NEW_RELIC_LICENSE_KEY"
+      NRIA_FEATURES: ""
+      NRIA_ENABLE_PROCESS_METRICS: "false"
+      NRIA_DISABLE_ALL_PLUGINS: "true"
+    volumes:
+      - /:/host:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./docker/newrelic-infra/integrations.d:/etc/newrelic-infra/integrations.d:ro
+      - ./docker/newrelic-infra/logging.yml:/etc/newrelic-infra/logging.yml:ro
+    restart: unless-stopped
+
 volumes:
   db_base_data:
   db_lv1_data:
