@@ -1,10 +1,8 @@
 receivers:
   nrmysql/base:
     endpoint: "localhost:13306"
-    transport: tcp
     username: "${env:DB_USERNAME}"
     password: "${env:DB_PASSWORD}"
-    allownativepasswords: true
     collection_interval: 60s
     initial_delay: 1s
     explain_mode: procedure
@@ -21,16 +19,6 @@ receivers:
       collection_interval: 60s
       query_plan_cache_size: 1000
       query_plan_cache_ttl: 1h
-    events:
-      db.server.querysample:
-        enabled: true
-      db.server.topquery:
-        enabled: true
-      db.server.queryplan:
-        enabled: true
-    resource_attributes:
-      db.system.version:
-        enabled: true
     metrics:
       mysql.query.count:
         enabled: true
@@ -41,10 +29,8 @@ receivers:
 
   nrmysql/ext-lv1:
     endpoint: "localhost:13307"
-    transport: tcp
     username: "${env:DB_USERNAME}"
     password: "${env:DB_PASSWORD}"
-    allownativepasswords: true
     collection_interval: 60s
     initial_delay: 1s
     explain_mode: procedure
@@ -61,16 +47,6 @@ receivers:
       collection_interval: 60s
       query_plan_cache_size: 1000
       query_plan_cache_ttl: 1h
-    events:
-      db.server.querysample:
-        enabled: true
-      db.server.topquery:
-        enabled: true
-      db.server.queryplan:
-        enabled: true
-    resource_attributes:
-      db.system.version:
-        enabled: true
     metrics:
       mysql.query.count:
         enabled: true
@@ -81,10 +57,8 @@ receivers:
 
   nrmysql/ext-lv2:
     endpoint: "localhost:13308"
-    transport: tcp
     username: "${env:DB_USERNAME}"
     password: "${env:DB_PASSWORD}"
-    allownativepasswords: true
     collection_interval: 60s
     initial_delay: 1s
     explain_mode: procedure
@@ -101,16 +75,6 @@ receivers:
       collection_interval: 60s
       query_plan_cache_size: 1000
       query_plan_cache_ttl: 1h
-    events:
-      db.server.querysample:
-        enabled: true
-      db.server.topquery:
-        enabled: true
-      db.server.queryplan:
-        enabled: true
-    resource_attributes:
-      db.system.version:
-        enabled: true
     metrics:
       mysql.query.count:
         enabled: true
@@ -181,6 +145,18 @@ service:
       processors: [batch, resource/db-ext-lv1]
       exporters: [otlp/newrelic]
     logs/db-ext-lv2:
+      receivers: [nrmysql/ext-lv2]
+      processors: [batch, resource/db-ext-lv2]
+      exporters: [otlp/newrelic]
+    traces/db-base:
+      receivers: [nrmysql/base]
+      processors: [batch, resource/db-base]
+      exporters: [otlp/newrelic]
+    traces/db-ext-lv1:
+      receivers: [nrmysql/ext-lv1]
+      processors: [batch, resource/db-ext-lv1]
+      exporters: [otlp/newrelic]
+    traces/db-ext-lv2:
       receivers: [nrmysql/ext-lv2]
       processors: [batch, resource/db-ext-lv2]
       exporters: [otlp/newrelic]
