@@ -93,6 +93,12 @@ processors:
       - key: service.name
         value: nr-awesome-groupware-db
         action: upsert
+      - key: db.server.address
+        value: db-base
+        action: upsert
+      - key: db.server.port
+        value: "3306"
+        action: upsert
   resource/db-ext-lv1:
     attributes:
       - key: db.instance
@@ -101,6 +107,12 @@ processors:
       - key: service.name
         value: nr-awesome-groupware-db-ext-lv1
         action: upsert
+      - key: db.server.address
+        value: db-ext-lv1
+        action: upsert
+      - key: db.server.port
+        value: "3306"
+        action: upsert
   resource/db-ext-lv2:
     attributes:
       - key: db.instance
@@ -108,6 +120,12 @@ processors:
         action: upsert
       - key: service.name
         value: nr-awesome-groupware-db-ext-lv2
+        action: upsert
+      - key: db.server.address
+        value: db-ext-lv2
+        action: upsert
+      - key: db.server.port
+        value: "3306"
         action: upsert
 
 exporters:
