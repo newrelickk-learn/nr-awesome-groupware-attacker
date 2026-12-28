@@ -148,15 +148,3 @@ service:
       receivers: [nrmysql/ext-lv2]
       processors: [batch, resource/db-ext-lv2]
       exporters: [otlp/newrelic]
-    traces/db-base:
-      receivers: [nrmysql/base]
-      processors: [batch, resource/db-base]
-      exporters: [otlp/newrelic]
-    traces/db-ext-lv1:
-      receivers: [nrmysql/ext-lv1]
-      processors: [batch, resource/db-ext-lv1]
-      exporters: [otlp/newrelic]
-    traces/db-ext-lv2:
-      receivers: [nrmysql/ext-lv2]
-      processors: [batch, resource/db-ext-lv2]
-      exporters: [otlp/newrelic]
