@@ -47,7 +47,7 @@ processors:
 
 exporters:
   otlphttp/newrelic:
-    endpoint: https://otlp.jp01.nr-data.net
+    endpoint: https://otlp.jp.nr-data.net
     headers:
       api-key: ${env:NEW_RELIC_LICENSE_KEY}
 
