@@ -7,6 +7,8 @@ services:
       --performance-schema-consumer-events-waits-current=ON
       --performance-schema-consumer-events-statements-history-long=ON
       --performance-schema-events-statements-history-long-size=50000
+      --slow-query-log=ON
+      --long-query-time=0.1
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS}
       MYSQL_DATABASE: groupware
@@ -27,6 +29,8 @@ services:
       --performance-schema-consumer-events-waits-current=ON
       --performance-schema-consumer-events-statements-history-long=ON
       --performance-schema-events-statements-history-long-size=50000
+      --slow-query-log=ON
+      --long-query-time=0.1
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS}
       MYSQL_DATABASE: groupware_ext_lv1
@@ -47,6 +51,8 @@ services:
       --performance-schema-consumer-events-waits-current=ON
       --performance-schema-consumer-events-statements-history-long=ON
       --performance-schema-events-statements-history-long-size=50000
+      --slow-query-log=ON
+      --long-query-time=0.1
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS}
       MYSQL_DATABASE: groupware_ext_lv2
