@@ -10,8 +10,11 @@ DB_USER=$(grep ^DB_USERNAME "$COMPOSE_DIR/.env" | cut -d= -f2)
 
 for ENTRY in \
   "nr-awesome-groupware-db-base:groupware" \
+  "nr-awesome-groupware-db-base:performance_schema" \
   "nr-awesome-groupware-db-ext-lv1:groupware_ext_lv1" \
-  "nr-awesome-groupware-db-ext-lv2:groupware_ext_lv2"; do
+  "nr-awesome-groupware-db-ext-lv1:performance_schema" \
+  "nr-awesome-groupware-db-ext-lv2:groupware_ext_lv2" \
+  "nr-awesome-groupware-db-ext-lv2:performance_schema"; do
 
   CONTAINER=$(echo "$ENTRY" | cut -d: -f1)
   SCHEMA=$(echo "$ENTRY" | cut -d: -f2)
