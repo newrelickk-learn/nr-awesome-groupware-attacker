@@ -4,7 +4,7 @@ receivers:
     username: "${env:DB_USERNAME}"
     password: "${env:DB_PASSWORD}"
     allow_native_passwords: true
-    collection_interval: 60s
+    collection_interval: 30s
     initial_delay: 1s
     explain_mode: procedure
     statement_events:
@@ -40,7 +40,7 @@ receivers:
     username: "${env:DB_USERNAME}"
     password: "${env:DB_PASSWORD}"
     allow_native_passwords: true
-    collection_interval: 60s
+    collection_interval: 30s
     initial_delay: 1s
     explain_mode: procedure
     statement_events:
@@ -76,7 +76,7 @@ receivers:
     username: "${env:DB_USERNAME}"
     password: "${env:DB_PASSWORD}"
     allow_native_passwords: true
-    collection_interval: 60s
+    collection_interval: 30s
     initial_delay: 1s
     explain_mode: procedure
     statement_events:
