@@ -4,9 +4,9 @@ receivers:
     username: "${env:DB_USERNAME}"
     password: "${env:DB_PASSWORD}"
     allow_native_passwords: true
-    collection_interval: 30s
+    collection_interval: 15s
     initial_delay: 1s
-    explain_mode: procedure
+    explain_mode: inline
     statement_events:
       digest_text_limit: 4096
       time_limit: 10m
@@ -17,7 +17,7 @@ receivers:
       lookback_time: 60
       max_query_sample_count: 5000
       top_query_count: 200
-      collection_interval: 60s
+      collection_interval: 30s
       query_plan_cache_size: 1000
       query_plan_cache_ttl: 1h
     events:
@@ -40,9 +40,9 @@ receivers:
     username: "${env:DB_USERNAME}"
     password: "${env:DB_PASSWORD}"
     allow_native_passwords: true
-    collection_interval: 30s
+    collection_interval: 15s
     initial_delay: 1s
-    explain_mode: procedure
+    explain_mode: inline
     statement_events:
       digest_text_limit: 4096
       time_limit: 10m
@@ -53,7 +53,7 @@ receivers:
       lookback_time: 60
       max_query_sample_count: 5000
       top_query_count: 200
-      collection_interval: 60s
+      collection_interval: 30s
       query_plan_cache_size: 1000
       query_plan_cache_ttl: 1h
     events:
@@ -76,9 +76,9 @@ receivers:
     username: "${env:DB_USERNAME}"
     password: "${env:DB_PASSWORD}"
     allow_native_passwords: true
-    collection_interval: 30s
+    collection_interval: 15s
     initial_delay: 1s
-    explain_mode: procedure
+    explain_mode: inline
     statement_events:
       digest_text_limit: 4096
       time_limit: 10m
@@ -89,7 +89,7 @@ receivers:
       lookback_time: 60
       max_query_sample_count: 5000
       top_query_count: 200
-      collection_interval: 60s
+      collection_interval: 30s
       query_plan_cache_size: 1000
       query_plan_cache_ttl: 1h
     events:
