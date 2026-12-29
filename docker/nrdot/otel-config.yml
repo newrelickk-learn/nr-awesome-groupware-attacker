@@ -3,6 +3,7 @@ receivers:
     endpoint: "localhost:13306"
     username: "${env:DB_USERNAME}"
     password: "${env:DB_PASSWORD}"
+    allow_native_passwords: true
     collection_interval: 60s
     initial_delay: 1s
     explain_mode: procedure
@@ -19,6 +20,13 @@ receivers:
       collection_interval: 60s
       query_plan_cache_size: 1000
       query_plan_cache_ttl: 1h
+    events:
+      db.server.query_sample:
+        enabled: true
+      db.server.top_query:
+        enabled: true
+      db.server.query_plan:
+        enabled: true
     metrics:
       mysql.query.count:
         enabled: true
@@ -31,6 +39,7 @@ receivers:
     endpoint: "localhost:13307"
     username: "${env:DB_USERNAME}"
     password: "${env:DB_PASSWORD}"
+    allow_native_passwords: true
     collection_interval: 60s
     initial_delay: 1s
     explain_mode: procedure
@@ -47,6 +56,13 @@ receivers:
       collection_interval: 60s
       query_plan_cache_size: 1000
       query_plan_cache_ttl: 1h
+    events:
+      db.server.query_sample:
+        enabled: true
+      db.server.top_query:
+        enabled: true
+      db.server.query_plan:
+        enabled: true
     metrics:
       mysql.query.count:
         enabled: true
@@ -59,6 +75,7 @@ receivers:
     endpoint: "localhost:13308"
     username: "${env:DB_USERNAME}"
     password: "${env:DB_PASSWORD}"
+    allow_native_passwords: true
     collection_interval: 60s
     initial_delay: 1s
     explain_mode: procedure
@@ -75,6 +92,13 @@ receivers:
       collection_interval: 60s
       query_plan_cache_size: 1000
       query_plan_cache_ttl: 1h
+    events:
+      db.server.query_sample:
+        enabled: true
+      db.server.top_query:
+        enabled: true
+      db.server.query_plan:
+        enabled: true
     metrics:
       mysql.query.count:
         enabled: true
