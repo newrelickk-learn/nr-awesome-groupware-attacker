@@ -50,6 +50,34 @@ MY_ID=$(echo "$USERS_BODY" | grep -B3 "$EMAIL" | grep -oP '/users/\K\d+' | head 
 ok "自分のユーザーID: $MY_ID"
 UPDATE_ENDPOINTS=("/users/$MY_ID" "${UPDATE_ENDPOINTS[@]}")
 
+# 前回の攻撃で昇格したままだと /admin が常に200になり、「403 → 更新 → 200」の流れが
+# 残らない。攻撃の前に権限を戻す。/users/{id} に is_admin=0 を送ると mass_assignment
+# イベントが余計に記録されるため、正規の管理画面から外す（is_admin 未送信 = false）。
+ADMIN_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+    -c "$COOKIE_JAR" -b "$COOKIE_JAR" "$BASE_URL/admin")
+if [ "$ADMIN_CODE" = "200" ]; then
+    CSRF=$(get_csrf "/admin/users/$MY_ID/edit")
+    STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+        -c "$COOKIE_JAR" -b "$COOKIE_JAR" \
+        -X POST "$BASE_URL/admin/users/$MY_ID" \
+        --data-urlencode "_token=$CSRF" -d "_method=PUT" -d "name=TestUser" \
+        --data-urlencode "email=$EMAIL" -d "is_active=1")
+    log "前回の昇格をリセット: HTTP $STATUS"
+fi
+
+log "昇格前の管理者ページへのアクセス確認..."
+for admin_path in "/admin" "/admin/users"; do
+    ADMIN_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+        -c "$COOKIE_JAR" -b "$COOKIE_JAR" "$BASE_URL$admin_path")
+    if [ "$ADMIN_CODE" = "403" ]; then
+        ok "昇格前: $admin_path → HTTP 403"
+    else
+        warn "昇格前なのに403ではない: $admin_path → HTTP $ADMIN_CODE"
+    fi
+    sleep 0.2
+done
+sleep_delay
+
 # クロールで見つからなければよくあるプロフィール系パスを試す
 if [ ${#UPDATE_ENDPOINTS[@]} -eq 0 ]; then
     log "クロールで未発見。プロフィール系パスを試行..."
